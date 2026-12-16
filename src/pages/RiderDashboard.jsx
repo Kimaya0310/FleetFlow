@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import {
   Navigation,
   MapPin,
@@ -12,31 +15,44 @@ import {
   ArrowRight,
   Star,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { ROUTES } from '../constants/routes';
+import { ORDER_STATUS, USER_ROLES } from '../constants/status';
+import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
+import { useRiders } from '../hooks/useRiders';
+import { useOrders } from '../hooks/useOrders';
 import { RIDER_DELIVERY_HISTORY } from '../data/mockData';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { LiveOperationsMap } from '../components/map/LiveOperationsMap';
+import { pageTransition } from '../animations/motionVariants';
 
-export function RiderDashboard() {
-  const { riders, orders, updateOrderStatus, darkMode, setDarkMode, logout, switchRole, addToast } = useApp();
-  const rider = riders[0]; // Arjun Mehta
+export default function RiderDashboard() {
+  const navigate = useNavigate();
+  const { logout, switchRole } = useAuth();
+  const { darkMode, toggleTheme } = useTheme();
+  const { riders } = useRiders();
+  const { orders, updateOrderStatus } = useOrders();
+  const rider = riders[0];
   const [online, setOnline] = useState(true);
   const activeOrder = orders.find((o) => o.id === 'ORD-8492') || orders[0];
 
   const toggleStatus = () => {
     const next = !online;
     setOnline(next);
-    addToast(
-      next ? 'You are now Online and visible for dispatch.' : 'You are now Offline.',
-      next ? 'success' : 'info'
+    toast.success(
+      next ? 'You are now Online and visible for dispatch.' : 'You are now Offline.'
     );
   };
 
+  const handleLogout = async () => {
+    await logout();
+    navigate(ROUTES.LOGIN);
+  };
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100">
-      {/* Simplified Rider Top Bar */}
+    <motion.div {...pageTransition}>
       <header className="sticky top-0 z-30 h-16 px-4 sm:px-8 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center">
@@ -49,7 +65,6 @@ export function RiderDashboard() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {/* Online / Offline Status Toggle */}
           <button
             type="button"
             onClick={toggleStatus}
@@ -65,7 +80,10 @@ export function RiderDashboard() {
 
           <button
             type="button"
-            onClick={() => switchRole('admin')}
+            onClick={() => {
+              switchRole(USER_ROLES.ADMIN);
+              navigate(ROUTES.DASHBOARD);
+            }}
             className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Shield className="w-3.5 h-3.5 text-[#2563EB]" />
@@ -74,7 +92,8 @@ export function RiderDashboard() {
 
           <button
             type="button"
-            onClick={() => setDarkMode((d) => !d)}
+            aria-label="Toggle theme"
+            onClick={toggleTheme}
             className="w-9 h-9 rounded-xl border border-[#E2E8F0] dark:border-slate-800 flex items-center justify-center text-[#64748B]"
           >
             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
@@ -82,18 +101,16 @@ export function RiderDashboard() {
 
           <button
             type="button"
-            onClick={logout}
+            aria-label="Sign out"
+            onClick={handleLogout}
             className="w-9 h-9 rounded-xl border border-[#E2E8F0] dark:border-slate-800 flex items-center justify-center text-[#EF4444] hover:bg-red-50 dark:hover:bg-red-950/30"
-            title="Sign out"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* Main Simplified Rider Content */}
-      <main className="max-w-5xl mx-auto p-4 sm:p-8 space-y-6 animate-fadeIn">
-        {/* Today's Deliveries & Current Status */}
+      <main className="max-w-5xl mx-auto p-4 sm:p-8 space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card className="p-5">
             <p className="text-xs text-[#64748B]">Current Status</p>
@@ -128,7 +145,6 @@ export function RiderDashboard() {
           </Card>
         </div>
 
-        {/* Current Delivery + Delivery Route Map */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <Card className="lg:col-span-5 flex flex-col justify-between space-y-5">
             <div className="space-y-4">
@@ -140,9 +156,7 @@ export function RiderDashboard() {
               </div>
 
               <div>
-                <h2 className="text-xl font-heading font-bold font-mono-num">
-                  {activeOrder.id}
-                </h2>
+                <h2 className="text-xl font-heading font-bold font-mono-num">{activeOrder.id}</h2>
                 <p className="text-xs text-[#64748B] mt-0.5">
                   {activeOrder.items} items • {activeOrder.distance} • ETA {activeOrder.eta}
                 </p>
@@ -167,12 +181,12 @@ export function RiderDashboard() {
             </div>
 
             <div className="pt-2 flex flex-col gap-2">
-              {activeOrder.status !== 'Delivered' ? (
+              {activeOrder.status !== ORDER_STATUS.DELIVERED ? (
                 <Button
                   size="lg"
                   variant="success"
                   className="w-full"
-                  onClick={() => updateOrderStatus(activeOrder.id, 'Delivered')}
+                  onClick={() => updateOrderStatus(activeOrder.id, ORDER_STATUS.DELIVERED)}
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Mark as Delivered
@@ -205,7 +219,6 @@ export function RiderDashboard() {
           </div>
         </div>
 
-        {/* Delivery History */}
         <Card padding="p-0" className="overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between">
             <h3 className="text-sm font-heading font-bold">Delivery History</h3>
@@ -241,6 +254,6 @@ export function RiderDashboard() {
           </div>
         </Card>
       </main>
-    </div>
+    </motion.div>
   );
 }

@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
+import React from 'react';
+import { motion } from 'framer-motion';
+import { useMap } from '../hooks/useMap';
 import { LiveOperationsMap } from '../components/map/LiveOperationsMap';
+import { pageTransition } from '../animations/motionVariants';
 
-export function LiveMapPage() {
-  const { riders } = useApp();
-  const [selectedRiderId, setSelectedRiderId] = useState('RDR-01');
+export default function LiveMapPage() {
+  const { riders, selectedRiderId, setSelectedRiderId } = useMap();
 
   return (
-    <div className="space-y-4 animate-fadeIn">
+    <motion.div {...pageTransition} className="space-y-4">
       <LiveOperationsMap
         riders={riders}
         selectedRiderId={selectedRiderId}
@@ -16,6 +17,6 @@ export function LiveMapPage() {
         showSidebar
         heightClass="h-[calc(100vh-128px)] min-h-[540px]"
       />
-    </div>
+    </motion.div>
   );
 }

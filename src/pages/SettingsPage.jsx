@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import {
   User,
   Lock,
@@ -12,11 +14,13 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
 import { INITIAL_API_KEYS } from '../data/mockData';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { pageTransition } from '../animations/motionVariants';
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -27,8 +31,9 @@ const TABS = [
   { id: 'system', label: 'System Settings', icon: Sliders },
 ];
 
-export function SettingsPage() {
-  const { user, darkMode, setDarkMode, addToast } = useApp();
+export default function SettingsPage() {
+  const { user } = useAuth();
+  const { darkMode, setDarkMode } = useTheme();
   const [tab, setTab] = useState('profile');
   const [profile, setProfile] = useState({
     name: user?.name || 'Vikram Sethi',
@@ -53,7 +58,7 @@ export function SettingsPage() {
   const handleCopy = (key) => {
     navigator.clipboard?.writeText(key.prefix);
     setCopiedId(key.id);
-    addToast(`Copied ${key.name} to clipboard.`, 'success');
+    toast.success(`Copied ${key.name} to clipboard.`);
     setTimeout(() => setCopiedId(null), 1800);
   };
 
@@ -66,12 +71,11 @@ export function SettingsPage() {
           : k
       )
     );
-    addToast('API key rotated successfully.', 'info', 'Security Update');
+    toast.success('API key rotated successfully.');
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
-      {/* Left Tab Navigation */}
+    <motion.div {...pageTransition} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <Card padding="p-2.5" className="lg:col-span-3 h-fit">
         <nav className="space-y-1">
           {TABS.map((t) => {
@@ -96,7 +100,6 @@ export function SettingsPage() {
         </nav>
       </Card>
 
-      {/* Right Content */}
       <div className="lg:col-span-9">
         {tab === 'profile' && (
           <Card className="space-y-5">
@@ -143,7 +146,7 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="flex justify-end pt-2">
-              <Button onClick={() => addToast('Profile changes saved.', 'success')}>
+              <Button onClick={() => toast.success('Profile changes saved.')}>
                 Save Profile
               </Button>
             </div>
@@ -185,7 +188,7 @@ export function SettingsPage() {
                   className="w-full h-10 px-3.5 text-sm bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-700 rounded-xl"
                 />
               </div>
-              <Button onClick={() => addToast('Password updated successfully.', 'success')}>
+              <Button onClick={() => toast.success('Password updated successfully.')}>
                 Update Password
               </Button>
             </div>
@@ -216,9 +219,7 @@ export function SettingsPage() {
                   <Sun className="w-5 h-5 text-amber-500" />
                   {!darkMode && <StatusBadge status="Active" />}
                 </div>
-                <p className="text-sm font-heading font-bold text-[#0F172A] dark:text-white">
-                  Light Mode
-                </p>
+                <p className="text-sm font-heading font-bold text-[#0F172A] dark:text-white">Light Mode</p>
                 <p className="text-xs text-[#64748B] mt-1">
                   High-contrast enterprise surface (#F8FAFC &amp; #FFFFFF)
                 </p>
@@ -237,9 +238,7 @@ export function SettingsPage() {
                   <Moon className="w-5 h-5 text-blue-400" />
                   {darkMode && <StatusBadge status="Active" />}
                 </div>
-                <p className="text-sm font-heading font-bold text-[#0F172A] dark:text-white">
-                  Dark Mode
-                </p>
+                <p className="text-sm font-heading font-bold text-[#0F172A] dark:text-white">Dark Mode</p>
                 <p className="text-xs text-[#64748B] mt-1">
                   Low-glare night dispatch console (#0F172A)
                 </p>
@@ -272,9 +271,9 @@ export function SettingsPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      setNotifPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))
-                    }
+                    role="switch"
+                    aria-checked={notifPrefs[item.key]}
+                    onClick={() => setNotifPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))}
                     className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
                       notifPrefs[item.key] ? 'bg-[#2563EB]' : 'bg-slate-300 dark:bg-slate-700'
                     }`}
@@ -302,7 +301,7 @@ export function SettingsPage() {
                   Authenticate store POS integrations and rider telemetry streams.
                 </p>
               </div>
-              <Button size="sm" onClick={() => addToast('New API key provisioned.', 'success')}>
+              <Button size="sm" onClick={() => toast.success('New API key provisioned.')}>
                 Generate Key
               </Button>
             </div>
@@ -324,7 +323,11 @@ export function SettingsPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Button variant="outline" size="xs" onClick={() => handleCopy(k)}>
-                      {copiedId === k.id ? <Check className="w-3.5 h-3.5 text-[#22C55E]" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedId === k.id ? (
+                        <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
                       Copy
                     </Button>
                     <Button variant="ghost" size="xs" onClick={() => regenerateKey(k.id)}>
@@ -351,18 +354,16 @@ export function SettingsPage() {
             <div className="space-y-4 max-w-lg">
               <div className="flex items-center justify-between p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-700">
                 <div>
-                  <p className="text-xs font-semibold text-[#0F172A] dark:text-white">
-                    Auto-Dispatch Engine
-                  </p>
+                  <p className="text-xs font-semibold text-[#0F172A] dark:text-white">Auto-Dispatch Engine</p>
                   <p className="text-[11px] text-[#64748B]">
                     Automatically match accepted orders to nearest available rider
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    setSysSettings((s) => ({ ...s, autoDispatch: !s.autoDispatch }))
-                  }
+                  role="switch"
+                  aria-checked={sysSettings.autoDispatch}
+                  onClick={() => setSysSettings((s) => ({ ...s, autoDispatch: !s.autoDispatch }))}
                   className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
                     sysSettings.autoDispatch ? 'bg-[#2563EB]' : 'bg-slate-300 dark:bg-slate-700'
                   }`}
@@ -404,13 +405,13 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <Button onClick={() => addToast('System dispatch settings updated.', 'success')}>
+              <Button onClick={() => toast.success('System dispatch settings updated.')}>
                 Save System Configuration
               </Button>
             </div>
           </Card>
         )}
       </div>
-    </div>
+    </motion.div>
   );
 }

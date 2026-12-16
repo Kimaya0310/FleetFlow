@@ -1,15 +1,32 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import { Clock, XCircle, Award, Route, Download } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useOrders } from '../hooks/useOrders';
+import { useRiders } from '../hooks/useRiders';
+import { analyticsService } from '../services/analyticsService';
 import { HOURLY_ORDERS, REVENUE_SERIES } from '../data/mockData';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Dropdown } from '../components/ui/Dropdown';
 import { LineChart, BarChart, DonutChart, AreaChart } from '../components/charts/Charts';
+import { pageTransition } from '../animations/motionVariants';
 
-export function AnalyticsPage() {
-  const { orders, riders, addToast } = useApp();
+export default function AnalyticsPage() {
+  const { orders } = useOrders();
+  const { riders } = useRiders();
   const [range, setRange] = useState('7d');
+  const [metrics, setMetrics] = useState({
+    hourlyOrders: HOURLY_ORDERS,
+    revenueSeries: REVENUE_SERIES,
+    avgDeliveryTimeMins: 14.2,
+    cancellationRate: 1.8,
+    avgDistanceKm: 2.64,
+  });
+
+  useEffect(() => {
+    analyticsService.getMetrics(range).then(setMetrics).catch(() => {});
+  }, [range]);
 
   const topRider = useMemo(
     () => [...riders].sort((a, b) => b.deliveriesToday - a.deliveriesToday)[0],
@@ -17,10 +34,7 @@ export function AnalyticsPage() {
   );
 
   const riderBarData = useMemo(
-    () =>
-      riders
-        .slice(0, 5)
-        .map((r) => ({ label: r.name, value: r.deliveriesToday })),
+    () => riders.slice(0, 5).map((r) => ({ label: r.name, value: r.deliveriesToday })),
     [riders]
   );
 
@@ -47,14 +61,14 @@ export function AnalyticsPage() {
   const stats = [
     {
       label: 'Average Delivery Time',
-      value: '14.2 mins',
+      value: `${metrics.avgDeliveryTimeMins} mins`,
       sub: '-1.8 mins vs last week',
       icon: Clock,
       accent: 'text-[#2563EB] bg-blue-50 dark:bg-blue-950/50',
     },
     {
       label: 'Cancellation Rate',
-      value: '1.8%',
+      value: `${metrics.cancellationRate}%`,
       sub: 'Within 2.5% SLA target',
       icon: XCircle,
       accent: 'text-[#EF4444] bg-red-50 dark:bg-red-950/50',
@@ -68,7 +82,7 @@ export function AnalyticsPage() {
     },
     {
       label: 'Average Distance',
-      value: '2.64 km',
+      value: `${metrics.avgDistanceKm} km`,
       sub: 'Optimized zone routing',
       icon: Route,
       accent: 'text-[#7C3AED] bg-violet-50 dark:bg-violet-950/50',
@@ -76,8 +90,7 @@ export function AnalyticsPage() {
   ];
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      {/* Header Controls */}
+    <motion.div {...pageTransition} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-heading font-bold text-[#0F172A] dark:text-white">
@@ -101,7 +114,7 @@ export function AnalyticsPage() {
           <Button
             variant="outline"
             size="md"
-            onClick={() => addToast('Analytics CSV report exported.', 'success', 'Export Complete')}
+            onClick={() => toast.success('Analytics CSV report exported.')}
           >
             <Download className="w-4 h-4" />
             Export
@@ -109,7 +122,6 @@ export function AnalyticsPage() {
         </div>
       </div>
 
-      {/* 4 Statistics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {stats.map((st) => {
           const Icon = st.icon;
@@ -130,7 +142,6 @@ export function AnalyticsPage() {
         })}
       </div>
 
-      {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card className="p-6">
           <div className="flex items-center justify-between mb-4">
@@ -142,7 +153,7 @@ export function AnalyticsPage() {
             </div>
             <span className="text-xs font-mono-num font-semibold text-[#2563EB]">Peak: 312/hr</span>
           </div>
-          <LineChart data={HOURLY_ORDERS} color="#2563EB" />
+          <LineChart data={metrics.hourlyOrders} color="#2563EB" />
         </Card>
 
         <Card className="p-6">
@@ -155,7 +166,7 @@ export function AnalyticsPage() {
             </div>
             <span className="text-xs font-mono-num font-semibold text-[#7C3AED]">+$145.8k</span>
           </div>
-          <AreaChart data={REVENUE_SERIES} color="#7C3AED" prefix="$" />
+          <AreaChart data={metrics.revenueSeries} color="#7C3AED" prefix="$" />
         </Card>
 
         <Card className="p-6">
@@ -178,6 +189,6 @@ export function AnalyticsPage() {
           <DonutChart segments={statusSegments} />
         </Card>
       </div>
-    </div>
+    </motion.div>
   );
 }
