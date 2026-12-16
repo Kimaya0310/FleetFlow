@@ -10,10 +10,25 @@ const app = createApp();
 const server = http.createServer(app);
 const io = initSocketIO(server);
 
-server.listen(env.PORT, () => {
-  logger.info(`FleetFlow API running on port ${env.PORT} [${env.NODE_ENV}]`);
-  startBackgroundJobs();
-});
+async function bootstrap() {
+  try {
+    await prisma.$connect();
+    logger.info('Connected to PostgreSQL database');
+  } catch (err) {
+    logger.error(
+      { databaseUrl: env.DATABASE_URL ? 'configured' : 'missing' },
+      'Cannot connect to PostgreSQL at localhost:5432. Start PostgreSQL (e.g. "docker compose up -d postgres") or update DATABASE_URL in .env, then restart.'
+    );
+    process.exit(1);
+  }
+
+  server.listen(env.PORT, () => {
+    logger.info(`FleetFlow API running on port ${env.PORT} [${env.NODE_ENV}]`);
+    startBackgroundJobs();
+  });
+}
+
+bootstrap();
 
 async function gracefulShutdown(signal) {
   logger.info({ signal }, 'Graceful shutdown initiated');

@@ -1,0 +1,283 @@
+// ============================================================================
+// FleetFlow — Smart Delivery Operations Console
+// Production PostgreSQL Schema (Prisma ORM)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RoleType {
+  ADMIN
+  RIDER
+
+  @@map("role_type")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+
+  @@map("user_status")
+}
+
+enum RiderAvailability {
+  AVAILABLE
+  BUSY
+  OFFLINE
+  ON_BREAK
+
+  @@map("rider_availability")
+}
+
+enum StoreStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+
+  @@map("store_status")
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  RIDER_ASSIGNED
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+
+  @@map("order_status")
+}
+
+enum NotificationType {
+  ORDER_ASSIGNED
+  ORDER_STATUS
+  SYSTEM_ALERT
+  RIDER_ALERT
+
+  @@map("notification_type")
+}
+
+// ============================================================================
+// MODELS
+// ============================================================================
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        RoleType @unique
+  description String?  @db.VarChar(255)
+  permissions Json     @default("[]") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String     @db.VarChar(120)
+  email        String     @unique @db.VarChar(255)
+  passwordHash String     @map("password_hash") @db.VarChar(255)
+  roleId       String     @map("role_id") @db.Uuid
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  deletedAt    DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  role               Role           @relation(fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  rider              Rider?
+  orderStatusChanges OrderHistory[] @relation("ChangedByUser")
+  notifications      Notification[] @relation("UserNotifications")
+  systemLogs         SystemLog[]    @relation("UserSystemLogs")
+  sessions           Session[]
+  updatedSettings    Setting[]      @relation("SettingUpdatedBy")
+
+  @@index([roleId], map: "idx_users_role_id")
+  @@index([status], map: "idx_users_status")
+  @@index([email, deletedAt], map: "idx_users_email_deleted_at")
+  @@index([createdAt(sort: Desc)], map: "idx_users_created_at")
+  @@map("users")
+}
+
+model Rider {
+  id                String            @id @default(uuid()) @db.Uuid
+  userId            String            @unique @map("user_id") @db.Uuid
+  currentLatitude   Decimal?          @map("current_latitude") @db.Decimal(9, 6)
+  currentLongitude  Decimal?          @map("current_longitude") @db.Decimal(9, 6)
+  availability      RiderAvailability @default(OFFLINE)
+  currentSpeed      Decimal?          @map("current_speed") @db.Decimal(5, 2)
+  activeOrdersCount Int               @default(0) @map("active_orders_count")
+  onlineStatus      Boolean           @default(false) @map("online_status")
+  lastLocationAt    DateTime?         @map("last_location_at") @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  orders Order[]
+
+  @@index([availability, onlineStatus], map: "idx_riders_availability_online")
+  @@index([onlineStatus, activeOrdersCount], map: "idx_riders_online_active_orders")
+  @@index([currentLatitude, currentLongitude], map: "idx_riders_location")
+  @@map("riders")
+}
+
+model Store {
+  id            String      @id @default(uuid()) @db.Uuid
+  storeName     String      @map("store_name") @db.VarChar(150)
+  latitude      Decimal     @db.Decimal(9, 6)
+  longitude     Decimal     @db.Decimal(9, 6)
+  address       String      @db.VarChar(500)
+  contactNumber String      @map("contact_number") @db.VarChar(20)
+  status        StoreStatus @default(ACTIVE)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orders Order[]
+
+  @@index([status], map: "idx_stores_status")
+  @@index([latitude, longitude], map: "idx_stores_location")
+  @@map("stores")
+}
+
+model Order {
+  id                String      @id @default(uuid()) @db.Uuid
+  orderNumber       String      @unique @map("order_number") @db.VarChar(40)
+  storeId           String      @map("store_id") @db.Uuid
+  riderId           String?     @map("rider_id") @db.Uuid
+  customerName      String      @map("customer_name") @db.VarChar(120)
+  customerLatitude  Decimal     @map("customer_latitude") @db.Decimal(9, 6)
+  customerLongitude Decimal     @map("customer_longitude") @db.Decimal(9, 6)
+  deliveryAddress   String      @map("delivery_address") @db.VarChar(500)
+  amount            Decimal     @db.Decimal(10, 2)
+  distance          Decimal     @db.Decimal(7, 2)
+  estimatedTime     Int         @map("estimated_time")
+  status            OrderStatus @default(PLACED)
+  acceptedAt        DateTime?   @map("accepted_at") @db.Timestamptz(3)
+  pickedUpAt        DateTime?   @map("picked_up_at") @db.Timestamptz(3)
+  deliveredAt       DateTime?   @map("delivered_at") @db.Timestamptz(3)
+  cancelledAt       DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  store   Store          @relation(fields: [storeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  rider   Rider?         @relation(fields: [riderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  history OrderHistory[]
+
+  @@index([storeId], map: "idx_orders_store_id")
+  @@index([riderId], map: "idx_orders_rider_id")
+  @@index([status], map: "idx_orders_status")
+  @@index([createdAt(sort: Desc)], map: "idx_orders_created_at")
+  @@index([status, createdAt(sort: Desc)], map: "idx_orders_status_created_at")
+  @@index([riderId, status], map: "idx_orders_rider_status")
+  @@index([storeId, status, createdAt(sort: Desc)], map: "idx_orders_store_status_created_at")
+  @@index([customerLatitude, customerLongitude], map: "idx_orders_customer_location")
+  @@map("orders")
+}
+
+model OrderHistory {
+  id        String       @id @default(uuid()) @db.Uuid
+  orderId   String       @map("order_id") @db.Uuid
+  oldStatus OrderStatus? @map("old_status")
+  newStatus OrderStatus  @map("new_status")
+  changedBy String?      @map("changed_by") @db.Uuid
+  reason    String?      @db.VarChar(500)
+  timestamp DateTime     @default(now()) @db.Timestamptz(3)
+
+  order         Order @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  changedByUser User? @relation("ChangedByUser", fields: [changedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([orderId, timestamp(sort: Asc)], map: "idx_order_history_order_timestamp")
+  @@index([changedBy], map: "idx_order_history_changed_by")
+  @@map("order_history")
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  recipientId String           @map("recipient_id") @db.Uuid
+  type        NotificationType
+  title       String           @db.VarChar(180)
+  message     String           @db.Text
+  read        Boolean          @default(false)
+  readAt      DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  recipient User @relation("UserNotifications", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([recipientId, read, createdAt(sort: Desc)], map: "idx_notifications_recipient_read_created")
+  @@index([createdAt(sort: Desc)], map: "idx_notifications_created_at")
+  @@map("notifications")
+}
+
+model SystemLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  entity      String   @db.VarChar(80)
+  entityId    String?  @map("entity_id") @db.Uuid
+  description String   @db.Text
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  timestamp   DateTime @default(now()) @db.Timestamptz(3)
+
+  user User? @relation("UserSystemLogs", fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([userId, timestamp(sort: Desc)], map: "idx_system_logs_user_timestamp")
+  @@index([entity, entityId, timestamp(sort: Desc)], map: "idx_system_logs_entity_timestamp")
+  @@index([timestamp(sort: Desc)], map: "idx_system_logs_timestamp")
+  @@map("system_logs")
+}
+
+model Setting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(100)
+  value       Json     @db.JsonB
+  category    String   @default("GENERAL") @db.VarChar(60)
+  description String?  @db.VarChar(255)
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedByUser User? @relation("SettingUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([category], map: "idx_settings_category")
+  @@map("settings")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash") @db.VarChar(255)
+  userAgent        String?   @map("user_agent") @db.VarChar(500)
+  ipAddress        String?   @map("ip_address") @db.VarChar(45)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId, expiresAt], map: "idx_sessions_user_expires")
+  @@map("sessions")
+}
+
+model AnalyticsCache {
+  id         String   @id @default(uuid()) @db.Uuid
+  metricKey  String   @unique @map("metric_key") @db.VarChar(150)
+  payload    Json     @db.JsonB
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz(3)
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt], map: "idx_analytics_cache_expires_at")
+  @@map("analytics_cache")
+}
