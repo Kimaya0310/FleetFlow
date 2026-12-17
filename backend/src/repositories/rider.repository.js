@@ -1,4 +1,4 @@
-import { prisma } from '../config/prisma.js';
+import { prisma } from '../config/database.js';
 import { MAX_ACTIVE_ORDERS_PER_RIDER, RIDER_STATUS } from '../constants/index.js';
 
 export const riderRepository = {

@@ -1,0 +1,24 @@
+import { jest } from '@jest/globals';
+import { prisma } from '../../src/config/database.js';
+import { orderRepository } from '../../src/repositories/order.repository.js';
+
+describe('Order repository', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('builds filter, search, ordering, and pagination query', async () => {
+    const findMany = jest.spyOn(prisma.order, 'findMany').mockResolvedValue([]);
+    const count = jest.spyOn(prisma.order, 'count').mockResolvedValue(0);
+    await orderRepository.findAll({ status: 'PLACED', storeId: 'store-id', riderId: 'rider-id',
+      fromDate: '2026-01-01T00:00:00.000Z', toDate: '2026-01-02T00:00:00.000Z',
+      search: 'ORD-1', page: 2, limit: 10, sortBy: 'amount', sortOrder: 'asc' });
+
+    const query = findMany.mock.calls[0][0];
+    expect(query.where).toMatchObject({ deletedAt: null, status: 'PLACED', storeId: 'store-id', riderId: 'rider-id' });
+    expect(query.where.OR).toHaveLength(4);
+    expect(query.where.createdAt.gte).toBeInstanceOf(Date);
+    expect(query.orderBy).toEqual({ amount: 'asc' });
+    expect(query.skip).toBe(10);
+    expect(query.take).toBe(10);
+    expect(count).toHaveBeenCalledWith({ where: query.where });
+  });
+});

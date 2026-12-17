@@ -22,6 +22,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useRiders } from '../hooks/useRiders';
 import { useOrders } from '../hooks/useOrders';
 import { RIDER_DELIVERY_HISTORY } from '../data/mockData';
+import { USE_MOCK_API } from '../api/axiosClient';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
@@ -32,15 +33,17 @@ export default function RiderDashboard() {
   const navigate = useNavigate();
   const { logout, switchRole } = useAuth();
   const { darkMode, toggleTheme } = useTheme();
-  const { riders } = useRiders();
+  const { riders, loading, error } = useRiders();
   const { orders, updateOrderStatus } = useOrders();
   const rider = riders[0];
-  const [online, setOnline] = useState(true);
+  const [onlineOverride, setOnlineOverride] = useState(true);
+  const online = USE_MOCK_API ? onlineOverride : riders[0]?.status !== 'Offline';
   const activeOrder = orders.find((o) => o.id === 'ORD-8492') || orders[0];
 
   const toggleStatus = () => {
+    if (!USE_MOCK_API) return;
     const next = !online;
-    setOnline(next);
+    setOnlineOverride(next);
     toast.success(
       next ? 'You are now Online and visible for dispatch.' : 'You are now Offline.'
     );
@@ -50,6 +53,14 @@ export default function RiderDashboard() {
     await logout();
     navigate(ROUTES.LOGIN);
   };
+
+  if (!rider) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 text-sm text-[#64748B]" role="status">
+        {loading ? 'Loading rider profile…' : error || 'Rider profile is unavailable.'}
+      </div>
+    );
+  }
 
   return (
     <motion.div {...pageTransition}>
@@ -68,6 +79,8 @@ export default function RiderDashboard() {
           <button
             type="button"
             onClick={toggleStatus}
+            disabled={!USE_MOCK_API}
+            title={!USE_MOCK_API ? 'Rider availability updates are not exposed by the current API.' : undefined}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold border transition-all ${
               online
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'

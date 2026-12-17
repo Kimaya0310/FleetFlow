@@ -1,21 +1,21 @@
 import rateLimit from 'express-rate-limit';
-import { env } from '../config/env.js';
+import { env } from './env.js';
 
-export const apiLimiter = rateLimit({
-  windowMs: env.RATE_LIMIT_WINDOW_MS,
-  max: env.RATE_LIMIT_MAX,
+export const apiRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: env.rateLimit,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
     error: {
       code: 'RATE_LIMIT_EXCEEDED',
-      message: 'Too many requests, please try again later.',
+      message: 'Too many requests from this IP, please try again later.',
     },
   },
 });
 
-export const authLimiter = rateLimit({
+export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
   standardHeaders: true,
@@ -24,7 +24,7 @@ export const authLimiter = rateLimit({
     success: false,
     error: {
       code: 'AUTH_RATE_LIMIT_EXCEEDED',
-      message: 'Too many login attempts, please try again in 15 minutes.',
+      message: 'Too many authentication attempts, please try again later.',
     },
   },
 });

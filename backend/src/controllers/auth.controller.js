@@ -6,27 +6,16 @@ import { HTTP_STATUS } from '../constants/index.js';
 export const authController = {
   login: asyncHandler(async (req, res) => {
     const result = await authService.login(req.body);
-    return sendSuccess(res, {
-      statusCode: HTTP_STATUS.OK,
-      message: 'Authentication successful',
-      data: result,
-    });
+    return sendSuccess(res, result, 'Authentication successful', HTTP_STATUS.OK);
   }),
 
   refreshToken: asyncHandler(async (req, res) => {
     const result = await authService.refresh(req.body.refreshToken);
-    return sendSuccess(res, {
-      statusCode: HTTP_STATUS.OK,
-      message: 'Access token refreshed',
-      data: result,
-    });
+    return sendSuccess(res, result, 'Access token refreshed', HTTP_STATUS.OK);
   }),
 
   logout: asyncHandler(async (req, res) => {
     await authService.logout(req.body?.refreshToken, req.user?.id);
-    return sendSuccess(res, {
-      statusCode: HTTP_STATUS.OK,
-      message: 'Logged out successfully',
-    });
+    return sendSuccess(res, null, 'Logged out successfully', HTTP_STATUS.OK);
   }),
 };

@@ -1,4 +1,4 @@
-import { prisma } from '../config/prisma.js';
+import { prisma } from '../config/database.js';
 
 export const notificationRepository = {
   create({ userId = null, title, message, type = 'INFO', metadata = null }) {

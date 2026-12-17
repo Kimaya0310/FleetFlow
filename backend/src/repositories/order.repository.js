@@ -1,13 +1,24 @@
-import { prisma } from '../config/prisma.js';
+import { prisma } from '../config/database.js';
 import { ORDER_STATUS } from '../constants/index.js';
 
 export const orderRepository = {
-  findAll({ status, storeId, riderId, page = 1, limit = 20 } = {}) {
+  transaction(callback) {
+    return prisma.$transaction(callback);
+  },
+
+  findAll({ status, storeId, riderId, fromDate, toDate, search, page = 1, limit = 20, sortBy = 'createdAt', sortOrder = 'desc' } = {}) {
     const where = {
       deletedAt: null,
       ...(status ? { status } : {}),
       ...(storeId ? { storeId } : {}),
       ...(riderId ? { riderId } : {}),
+      ...(fromDate || toDate ? { createdAt: { ...(fromDate ? { gte: new Date(fromDate) } : {}), ...(toDate ? { lte: new Date(toDate) } : {}) } } : {}),
+      ...(search ? { OR: [
+        { orderCode: { contains: search, mode: 'insensitive' } },
+        { customerName: { contains: search, mode: 'insensitive' } },
+        { customerPhone: { contains: search } },
+        { deliveryAddress: { contains: search, mode: 'insensitive' } },
+      ] } : {}),
     };
     return Promise.all([
       prisma.order.findMany({
@@ -16,7 +27,7 @@ export const orderRepository = {
           store: { select: { id: true, name: true, category: true, latitude: true, longitude: true } },
           rider: { include: { user: { select: { fullName: true } } } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { [sortBy]: sortOrder },
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -24,8 +35,8 @@ export const orderRepository = {
     ]);
   },
 
-  findById(id) {
-    return prisma.order.findFirst({
+  findById(id, client = prisma) {
+    return client.order.findFirst({
       where: { id, deletedAt: null },
       include: {
         store: true,
@@ -35,8 +46,12 @@ export const orderRepository = {
     });
   },
 
-  create(data) {
-    return prisma.order.create({
+  findHistory(id) {
+    return prisma.orderHistory.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } });
+  },
+
+  create(data, client = prisma) {
+    return client.order.create({
       data: {
         ...data,
         history: {
@@ -48,6 +63,39 @@ export const orderRepository = {
         },
       },
       include: { store: true, history: true },
+    });
+  },
+
+  update(id, data, client = prisma) {
+    return client.order.update({
+      where: { id },
+      data,
+      include: { store: true, rider: { include: { user: { select: { fullName: true } } } }, history: { orderBy: { createdAt: 'asc' } } },
+    });
+  },
+
+  softDelete(id, client = prisma) {
+    return client.order.update({ where: { id }, data: { deletedAt: new Date() } });
+  },
+
+  updateStatus(id, { status, timestampPatch, fromStatus, actorId, note }, client = prisma) {
+    return client.order.updateMany({
+      where: { id, status: fromStatus, deletedAt: null },
+      data: {
+        status,
+        ...timestampPatch,
+      },
+    });
+  },
+
+  createHistory({ orderId, fromStatus, toStatus, actorId, note }, client = prisma) {
+    return client.orderHistory.create({ data: { orderId, fromStatus, toStatus, changedById: actorId, note } });
+  },
+
+  releaseRiderCapacity(riderId, client = prisma) {
+    return client.rider.update({
+      where: { id: riderId },
+      data: { activeOrdersCount: { decrement: 1 }, deliveriesToday: { increment: 1 }, status: 'ONLINE' },
     });
   },
 

@@ -13,6 +13,7 @@ import { Dropdown } from '../components/ui/Dropdown';
 import { ErrorState } from '../components/ui/ErrorState';
 import { pageTransition } from '../animations/motionVariants';
 import { formatCurrency } from '../utils/formatters';
+import { USE_MOCK_API } from '../api/axiosClient';
 
 export default function OrderDetailsPage() {
   const { id } = useParams();
@@ -105,7 +106,7 @@ export default function OrderDetailsPage() {
             </div>
             <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-800">
               <p className="text-[#64748B] mb-2">Assign / Reassign Rider</p>
-              {order.status !== ORDER_STATUS.DELIVERED && order.status !== ORDER_STATUS.CANCELLED ? (
+              {USE_MOCK_API && order.status !== ORDER_STATUS.DELIVERED && order.status !== ORDER_STATUS.CANCELLED ? (
                 <Dropdown
                   value={order.riderId || ''}
                   onChange={(rid) => assignRider(order.id, rid)}

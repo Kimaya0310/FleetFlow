@@ -1,21 +1,6 @@
-export const ROLES = Object.freeze({
-  ADMIN: 'ADMIN',
-  RIDER: 'RIDER',
-});
+export { HTTP_STATUS } from './httpStatus.js';
 
-export const HTTP_STATUS = Object.freeze({
-  OK: 200,
-  CREATED: 201,
-  NO_CONTENT: 204,
-  BAD_REQUEST: 400,
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  CONFLICT: 409,
-  UNPROCESSABLE_ENTITY: 422,
-  TOO_MANY_REQUESTS: 429,
-  INTERNAL_SERVER_ERROR: 500,
-});
+export const ROLES = Object.freeze({ ADMIN: 'ADMIN', RIDER: 'RIDER' });
 
 export const ORDER_STATUS = Object.freeze({
   PLACED: 'PLACED',
@@ -26,11 +11,8 @@ export const ORDER_STATUS = Object.freeze({
   CANCELLED: 'CANCELLED',
 });
 
-export const RIDER_STATUS = Object.freeze({
-  ONLINE: 'ONLINE',
-  BUSY: 'BUSY',
-  OFFLINE: 'OFFLINE',
-});
+export const RIDER_STATUS = Object.freeze({ ONLINE: 'ONLINE', BUSY: 'BUSY', OFFLINE: 'OFFLINE' });
+export const MAX_ACTIVE_ORDERS_PER_RIDER = 2;
 
 export const ALLOWED_STATUS_TRANSITIONS = Object.freeze({
   [ORDER_STATUS.PLACED]: [ORDER_STATUS.ACCEPTED, ORDER_STATUS.CANCELLED],
@@ -40,6 +22,3 @@ export const ALLOWED_STATUS_TRANSITIONS = Object.freeze({
   [ORDER_STATUS.DELIVERED]: [],
   [ORDER_STATUS.CANCELLED]: [],
 });
-
-export const MAX_ACTIVE_ORDERS_PER_RIDER = 2;
-export const AUTO_CANCEL_AGE_MINUTES = 2;

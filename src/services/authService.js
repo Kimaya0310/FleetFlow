@@ -3,7 +3,16 @@ import { axiosClient, USE_MOCK_API } from '../api/axiosClient';
 export const authService = {
   async login({ email, password, role = 'admin' }) {
     if (!USE_MOCK_API) {
-      return axiosClient.post('/auth/login', { email, password, role });
+      const result = await axiosClient.post('/auth/login', { email, password });
+      const user = {
+        ...result.user,
+        name: result.user.fullName,
+        role: result.user.role.toLowerCase(),
+      };
+      localStorage.setItem('fleetflow_token', result.accessToken);
+      localStorage.setItem('fleetflow_refresh_token', result.refreshToken);
+      localStorage.setItem('fleetflow_user', JSON.stringify(user));
+      return { user, token: result.accessToken };
     }
     const cleanEmail =
       email?.trim() ||
@@ -18,15 +27,22 @@ export const authService = {
     const token = `ff_mock_${role}_${Date.now()}`;
     localStorage.setItem('fleetflow_token', token);
     localStorage.setItem('fleetflow_user', JSON.stringify(user));
+    localStorage.setItem('fleetflow_refresh_token', '');
     return { user, token };
   },
 
   async logout() {
-    if (!USE_MOCK_API) {
-      await axiosClient.post('/auth/logout');
+    try {
+      if (!USE_MOCK_API) {
+        await axiosClient.post('/auth/logout', {
+          refreshToken: localStorage.getItem('fleetflow_refresh_token'),
+        });
+      }
+    } finally {
+      localStorage.removeItem('fleetflow_token');
+      localStorage.removeItem('fleetflow_refresh_token');
+      localStorage.removeItem('fleetflow_user');
     }
-    localStorage.removeItem('fleetflow_token');
-    localStorage.removeItem('fleetflow_user');
   },
 
   getCurrentUser() {

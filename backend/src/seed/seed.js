@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { prisma } from '../config/prisma.js';
+import { prisma } from '../config/database.js';
 import { ROLES, RIDER_STATUS } from '../constants/index.js';
 
 async function main() {

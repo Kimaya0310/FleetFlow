@@ -1,8 +1,8 @@
-import { prisma } from '../config/prisma.js';
+import { prisma } from '../config/database.js';
 
 export const logRepository = {
-  create({ level = 'INFO', category, message, actorId = null, meta = null }) {
-    return prisma.systemLog.create({
+  create({ level = 'INFO', category, message, actorId = null, meta = null }, client = prisma) {
+    return client.systemLog.create({
       data: { level, category, message, actorId, meta },
     });
   },

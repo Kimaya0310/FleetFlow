@@ -11,6 +11,7 @@ import { Button } from '../components/ui/Button';
 import { Dropdown } from '../components/ui/Dropdown';
 import { LineChart, BarChart, DonutChart, AreaChart } from '../components/charts/Charts';
 import { pageTransition } from '../animations/motionVariants';
+import { USE_MOCK_API } from '../api/axiosClient';
 
 export default function AnalyticsPage() {
   const { orders } = useOrders();
@@ -75,14 +76,14 @@ export default function AnalyticsPage() {
     },
     {
       label: 'Top Rider',
-      value: topRider?.name || 'Deepak Nair',
-      sub: `${topRider?.deliveriesToday || 22} deliveries today`,
+      value: topRider?.name || (USE_MOCK_API ? 'Deepak Nair' : '—'),
+      sub: `${topRider?.deliveriesToday || (USE_MOCK_API ? 22 : 0)} deliveries today`,
       icon: Award,
       accent: 'text-[#22C55E] bg-emerald-50 dark:bg-emerald-950/50',
     },
     {
       label: 'Average Distance',
-      value: `${metrics.avgDistanceKm} km`,
+      value: metrics.avgDistanceKm == null ? '—' : `${metrics.avgDistanceKm} km`,
       sub: 'Optimized zone routing',
       icon: Route,
       accent: 'text-[#7C3AED] bg-violet-50 dark:bg-violet-950/50',
@@ -151,7 +152,9 @@ export default function AnalyticsPage() {
               </h3>
               <p className="text-xs text-[#64748B]">Hourly dispatch volume across all zones</p>
             </div>
-            <span className="text-xs font-mono-num font-semibold text-[#2563EB]">Peak: 312/hr</span>
+            <span className="text-xs font-mono-num font-semibold text-[#2563EB]">
+              {USE_MOCK_API ? 'Peak: 312/hr' : 'Series unavailable'}
+            </span>
           </div>
           <LineChart data={metrics.hourlyOrders} color="#2563EB" />
         </Card>
@@ -164,7 +167,9 @@ export default function AnalyticsPage() {
               </h3>
               <p className="text-xs text-[#64748B]">Gross delivery &amp; platform fee revenue</p>
             </div>
-            <span className="text-xs font-mono-num font-semibold text-[#7C3AED]">+$145.8k</span>
+            <span className="text-xs font-mono-num font-semibold text-[#7C3AED]">
+              {USE_MOCK_API ? '+$145.8k' : 'Series unavailable'}
+            </span>
           </div>
           <AreaChart data={metrics.revenueSeries} color="#7C3AED" prefix="$" />
         </Card>

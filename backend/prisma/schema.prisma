@@ -7,9 +7,15 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole {
+enum RoleType {
   ADMIN
   RIDER
+}
+
+enum RiderStatus {
+  ONLINE
+  BUSY
+  OFFLINE
 }
 
 enum OrderStatus {
@@ -21,129 +27,103 @@ enum OrderStatus {
   CANCELLED
 }
 
-enum RiderStatus {
-  ONLINE
-  BUSY
-  OFFLINE
-}
-
-enum LogLevel {
+enum NotificationType {
+  ASSIGNMENT
+  WARNING
   INFO
-  WARN
-  ERROR
-  AUDIT
+  ORDER_STATUS
 }
 
 model User {
-  id           String         @id @default(uuid()) @db.Uuid
-  email        String         @unique
-  passwordHash String
-  fullName     String
-  role         UserRole
-  isActive     Boolean        @default(true)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  deletedAt    DateTime?
-
-  riderProfile Rider?
+  id            String         @id @default(uuid()) @db.Uuid
+  email         String         @unique @db.VarChar(255)
+  fullName      String         @db.VarChar(120)
+  passwordHash  String         @db.VarChar(255)
+  role          RoleType
+  isActive      Boolean        @default(true)
+  deletedAt     DateTime?      @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+  riderProfile  Rider?
   refreshTokens RefreshToken[]
   notifications Notification[]
-  systemLogs   SystemLog[]
+  systemLogs    SystemLog[]
+  orderChanges  OrderHistory[]
 
-  @@index([role, isActive])
   @@map("users")
-}
-
-model RefreshToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  tokenHash String   @unique
-  userId    String   @db.Uuid
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@map("refresh_tokens")
-}
-
-model Store {
-  id          String    @id @default(uuid()) @db.Uuid
-  name        String
-  category    String
-  zone        String
-  address     String
-  latitude    Float
-  longitude   Float
-  isActive    Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
-
-  orders      Order[]
-
-  @@index([zone, isActive])
-  @@map("stores")
 }
 
 model Rider {
   id                String      @id @default(uuid()) @db.Uuid
   userId            String      @unique @db.Uuid
-  phone             String
-  vehicleNumber     String
+  phone             String?     @db.VarChar(24)
+  vehicleNumber     String?     @db.VarChar(32)
   status            RiderStatus @default(OFFLINE)
-  latitude          Float
-  longitude         Float
+  latitude          Float       @default(0)
+  longitude         Float       @default(0)
   speedKmh          Float       @default(0)
   activeOrdersCount Int         @default(0)
   deliveriesToday   Int         @default(0)
-  distanceTodayKm   Float       @default(0)
-  rating            Float       @default(5.0)
-  lastLocationAt    DateTime?
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
-  deletedAt         DateTime?
-
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  orders Order[]
+  lastLocationAt    DateTime?   @db.Timestamptz(3)
+  deletedAt         DateTime?   @db.Timestamptz(3)
+  createdAt         DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders            Order[]
 
   @@index([status, activeOrdersCount])
   @@map("riders")
 }
 
-model Order {
-  id                String      @id @default(uuid()) @db.Uuid
-  orderCode         String      @unique
-  storeId           String      @db.Uuid
-  riderId           String?     @db.Uuid
-  customerName      String
-  customerPhone     String
-  deliveryAddress   String
-  deliveryLatitude  Float
-  deliveryLongitude Float
-  amount            Decimal     @db.Decimal(10, 2)
-  itemCount         Int         @default(1)
-  status            OrderStatus @default(PLACED)
-  estimatedMinutes  Int         @default(15)
-  distanceKm        Float       @default(0)
-  acceptedAt        DateTime?
-  assignedAt        DateTime?
-  pickedUpAt        DateTime?
-  deliveredAt       DateTime?
-  cancelledAt       DateTime?
-  cancellationReason String?
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
-  deletedAt         DateTime?
+model Store {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @db.VarChar(120)
+  category  String    @db.VarChar(60)
+  zone      String    @db.VarChar(80)
+  address   String    @db.VarChar(500)
+  latitude  Float
+  longitude Float
+  isActive  Boolean   @default(true)
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  orders    Order[]
 
-  store   Store          @relation(fields: [storeId], references: [id])
-  rider   Rider?         @relation(fields: [riderId], references: [id])
-  history OrderHistory[]
+  @@index([zone, isActive])
+  @@map("stores")
+}
+
+model Order {
+  id                 String         @id @default(uuid()) @db.Uuid
+  orderCode          String         @unique @db.VarChar(40)
+  storeId            String         @db.Uuid
+  riderId            String?        @db.Uuid
+  customerName       String         @db.VarChar(120)
+  customerPhone      String         @db.VarChar(24)
+  deliveryAddress    String         @db.VarChar(500)
+  deliveryLatitude   Float
+  deliveryLongitude  Float
+  amount             Float
+  itemCount          Int            @default(1)
+  distanceKm         Float          @default(0)
+  estimatedMinutes   Int            @default(0)
+  status             OrderStatus    @default(PLACED)
+  acceptedAt         DateTime?      @db.Timestamptz(3)
+  assignedAt         DateTime?      @db.Timestamptz(3)
+  pickedUpAt         DateTime?      @db.Timestamptz(3)
+  deliveredAt        DateTime?      @db.Timestamptz(3)
+  cancelledAt        DateTime?      @db.Timestamptz(3)
+  cancellationReason String?        @db.VarChar(250)
+  deletedAt          DateTime?      @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+  store              Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  rider              Rider?         @relation(fields: [riderId], references: [id], onDelete: SetNull)
+  history            OrderHistory[]
 
   @@index([status, createdAt])
   @@index([riderId, status])
-  @@index([storeId])
+  @@index([storeId, status])
   @@map("orders")
 }
 
@@ -153,26 +133,38 @@ model OrderHistory {
   fromStatus  OrderStatus?
   toStatus    OrderStatus
   changedById String?      @db.Uuid
-  note        String?
-  createdAt   DateTime     @default(now())
-
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  note        String?      @db.VarChar(500)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy   User?        @relation(fields: [changedById], references: [id], onDelete: SetNull)
 
   @@index([orderId, createdAt])
   @@map("order_history")
 }
 
-model Notification {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String?  @db.Uuid
-  title     String
-  message   String
-  type      String   @default("INFO")
-  isRead    Boolean  @default(false)
-  metadata  Json?
-  createdAt DateTime @default(now())
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(255)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String?          @db.Uuid
+  title     String           @db.VarChar(180)
+  message   String           @db.Text
+  type      NotificationType @default(INFO)
+  metadata  Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  user      User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead, createdAt])
   @@map("notifications")
@@ -180,15 +172,14 @@ model Notification {
 
 model SystemLog {
   id        String   @id @default(uuid()) @db.Uuid
-  level     LogLevel @default(INFO)
-  category  String
-  message   String
   actorId   String?  @db.Uuid
+  level     String   @db.VarChar(20)
+  category  String   @db.VarChar(80)
+  message   String   @db.Text
   meta      Json?
   archived  Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([category, createdAt])
   @@index([archived, createdAt])

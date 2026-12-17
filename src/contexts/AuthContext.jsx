@@ -2,6 +2,7 @@ import React, { createContext, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { authService } from '../services/authService';
 import { USER_ROLES } from '../constants/status';
+import { USE_MOCK_API } from '../api/axiosClient';
 
 export const AuthContext = createContext(null);
 
@@ -15,7 +16,7 @@ export function AuthProvider({ children }) {
       const { user: loggedInUser } = await authService.login({ email, password, role });
       setUser(loggedInUser);
       toast.success(
-        `Signed in as ${role === USER_ROLES.ADMIN ? 'Admin Console' : 'Rider Partner'}`
+        `Signed in as ${loggedInUser.role === USER_ROLES.ADMIN ? 'Admin Console' : 'Rider Partner'}`
       );
       return loggedInUser;
     } catch (err) {
@@ -27,12 +28,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await authService.logout();
-    setUser(null);
-    toast('Session ended. Signed out safely.', { icon: '🔒' });
+    try {
+      await authService.logout();
+    } finally {
+      setUser(null);
+      toast('Session ended. Signed out safely.', { icon: '🔒' });
+    }
   }, []);
 
   const switchRole = useCallback((nextRole) => {
+    if (!USE_MOCK_API) return;
     setUser((prev) => {
       if (!prev) return prev;
       const updated = {

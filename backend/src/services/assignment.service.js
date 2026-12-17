@@ -1,4 +1,4 @@
-import { prisma } from '../config/prisma.js';
+import { prisma } from '../config/database.js';
 import { riderRepository } from '../repositories/rider.repository.js';
 import { logRepository } from '../repositories/log.repository.js';
 import { notificationRepository } from '../repositories/notification.repository.js';

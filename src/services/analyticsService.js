@@ -4,7 +4,14 @@ import { HOURLY_ORDERS, REVENUE_SERIES } from '../data/mockData';
 export const analyticsService = {
   async getMetrics(range = '7d') {
     if (!USE_MOCK_API) {
-      return axiosClient.get('/analytics/metrics', { params: { range } });
+      const report = await axiosClient.get('/analytics/report', { params: { range } });
+      return {
+        hourlyOrders: [],
+        revenueSeries: [],
+        avgDeliveryTimeMins: report.summary.averageDeliveryMinutes,
+        cancellationRate: report.summary.cancellationRatePercent,
+        avgDistanceKm: null,
+      };
     }
     return {
       range,

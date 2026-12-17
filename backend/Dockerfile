@@ -1,13 +1,19 @@
-FROM node:20-alpine AS base
+FROM node:20-alpine AS build
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci --omit=dev
+COPY backend/package*.json ./
+RUN npm ci
 
-COPY prisma ./prisma
-RUN npx prisma generate
+COPY backend/prisma ./prisma
+RUN npm run prisma:generate
 
-COPY src ./src
+COPY backend/src ./src
+
+FROM build AS migrate
+CMD ["npm", "run", "prisma:migrate:deploy"]
+
+FROM build AS runtime
+RUN npm prune --omit=dev
 
 ENV NODE_ENV=production
 EXPOSE 5000

@@ -5,10 +5,13 @@ import { riderService } from '../services/riderService';
 import { dashboardService } from '../services/dashboardService';
 import { INITIAL_ORDERS, INITIAL_RIDERS, INITIAL_NOTIFICATIONS } from '../data/mockData';
 import { ORDER_STATUS, RIDER_STATUS } from '../constants/status';
+import { USE_MOCK_API } from '../api/axiosClient';
+import { useAuth } from '../hooks/useAuth';
 
 export const OperationsContext = createContext(null);
 
 export function OperationsProvider({ children }) {
+  const { user, isAuthenticated } = useAuth();
   const [orders, setOrders] = useState(INITIAL_ORDERS);
   const [riders, setRiders] = useState(INITIAL_RIDERS);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
@@ -18,14 +21,24 @@ export function OperationsProvider({ children }) {
   const [error, setError] = useState(null);
 
   const fetchInitialData = useCallback(async () => {
+    if (!USE_MOCK_API && !isAuthenticated) {
+      setOrders([]);
+      setRiders([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const [ordersData, ridersData, overview] = await Promise.all([
-        orderService.getOrders(),
-        riderService.getRiders(),
-        dashboardService.getOverview(),
-      ]);
+      const isRider = user?.role === 'rider' && user?.riderId;
+      const requests = isRider
+        ? [
+            orderService.getRiderOrders(user.riderId),
+            riderService.getCurrentRider(user.riderId),
+            Promise.resolve(null),
+          ]
+        : [orderService.getOrders(), riderService.getRiders(), dashboardService.getOverview()];
+      const [ordersData, ridersData, overview] = await Promise.all(requests);
       setOrders(ordersData);
       setRiders(ridersData);
       if (overview?.notifications) setNotifications(overview.notifications);
@@ -34,7 +47,7 @@ export function OperationsProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthenticated, user]);
 
   useEffect(() => {
     fetchInitialData();
@@ -63,18 +76,18 @@ export function OperationsProvider({ children }) {
   }, []);
 
   const acceptOrder = useCallback(async (orderId) => {
-    await orderService.acceptOrder(orderId);
+    const updated = await orderService.acceptOrder(orderId);
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: ORDER_STATUS.ACCEPTED } : o))
+      prev.map((o) => (o.id === orderId ? { ...o, ...updated, status: updated.status || ORDER_STATUS.ACCEPTED } : o))
     );
     toast.success(`Order ${orderId} accepted and queued for dispatch.`);
   }, []);
 
   const cancelOrder = useCallback(async (orderId) => {
-    await orderService.cancelOrder(orderId);
+    const updated = await orderService.cancelOrder(orderId);
     setOrders((prev) =>
       prev.map((o) =>
-        o.id === orderId ? { ...o, status: ORDER_STATUS.CANCELLED, eta: 'Cancelled' } : o
+        o.id === orderId ? { ...o, ...updated, status: ORDER_STATUS.CANCELLED, eta: 'Cancelled' } : o
       )
     );
     toast.error(`Order ${orderId} has been cancelled.`);
@@ -98,11 +111,11 @@ export function OperationsProvider({ children }) {
   );
 
   const updateOrderStatus = useCallback(async (orderId, status) => {
-    await orderService.updateStatus(orderId, status);
+    const updated = await orderService.updateStatus(orderId, status);
     setOrders((prev) =>
       prev.map((o) =>
         o.id === orderId
-          ? { ...o, status, eta: status === ORDER_STATUS.DELIVERED ? 'Delivered' : o.eta }
+          ? { ...o, ...updated, status: updated.status || status, eta: status === ORDER_STATUS.DELIVERED ? 'Delivered' : o.eta }
           : o
       )
     );

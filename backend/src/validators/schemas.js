@@ -41,6 +41,42 @@ export const createOrderSchema = z.object({
   }),
 });
 
+const orderMutableFields = {
+  storeId: uuidSchema.optional(),
+  customerName: z.string().min(2).max(120).optional(),
+  customerPhone: z.string().min(7).max(24).optional(),
+  deliveryAddress: z.string().min(5).max(300).optional(),
+  deliveryLatitude: latitudeSchema.optional(),
+  deliveryLongitude: longitudeSchema.optional(),
+  amount: amountSchema.optional(),
+  itemCount: z.number().int().min(1).max(200).optional(),
+};
+
+export const updateOrderSchema = z.object({
+  params: z.object({ id: uuidSchema }),
+  body: z.object(orderMutableFields).strict().refine(
+    (body) => Object.keys(body).length > 0,
+    'At least one order field must be provided'
+  ),
+});
+
+export const listOrdersQuerySchema = z.object({
+  query: z.object({
+    status: orderStatusSchema.optional(),
+    storeId: uuidSchema.optional(),
+    riderId: uuidSchema.optional(),
+    fromDate: z.string().datetime({ offset: true }).optional(),
+    toDate: z.string().datetime({ offset: true }).optional(),
+    search: z.string().trim().min(1).max(120).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    sortBy: z.enum(['createdAt', 'amount', 'distanceKm', 'estimatedMinutes', 'orderCode']).default('createdAt'),
+    sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  }).strict().refine((query) => !query.fromDate || !query.toDate || query.fromDate <= query.toDate, {
+    message: 'fromDate must be earlier than or equal to toDate',
+  }),
+});
+
 export const updateOrderStatusSchema = z.object({
   params: z.object({ id: uuidSchema }),
   body: z.object({

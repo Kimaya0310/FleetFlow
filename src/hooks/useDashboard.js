@@ -1,14 +1,15 @@
 import { useContext, useMemo } from 'react';
 import { OperationsContext } from '../contexts/OperationsContext';
 import { ORDER_STATUS, RIDER_STATUS } from '../constants/status';
+import { USE_MOCK_API } from '../api/axiosClient';
 
 export function useDashboard() {
   const ctx = useContext(OperationsContext);
   if (!ctx) throw new Error('useDashboard must be used inside OperationsProvider');
 
   const stats = useMemo(() => {
-    const deliveredCount =
-      ctx.orders.filter((o) => o.status === ORDER_STATUS.DELIVERED).length + 1280;
+    const deliveredCount = ctx.orders.filter((o) => o.status === ORDER_STATUS.DELIVERED).length +
+      (USE_MOCK_API ? 1280 : 0);
     const activeRidersCount = ctx.riders.filter(
       (r) => r.status !== RIDER_STATUS.OFFLINE
     ).length;
@@ -16,10 +17,10 @@ export function useDashboard() {
       ctx.orders.reduce(
         (acc, o) => acc + (o.status !== ORDER_STATUS.CANCELLED ? o.amount : 0),
         0
-      ) + 28410;
+      ) + (USE_MOCK_API ? 28410 : 0);
 
     return {
-      totalOrders: ctx.orders.length + 1482,
+      totalOrders: ctx.orders.length + (USE_MOCK_API ? 1482 : 0),
       deliveredToday: deliveredCount,
       activeRiders: activeRidersCount,
       totalRiders: ctx.riders.length,

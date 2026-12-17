@@ -9,6 +9,7 @@ import {
   hashToken,
 } from '../helpers/jwt.js';
 import { logger } from '../config/logger.js';
+import { env } from '../config/env.js';
 
 export const authService = {
   async login({ email, password }) {
@@ -40,7 +41,7 @@ export const authService = {
     await userRepository.saveRefreshToken({
       userId: user.id,
       tokenHash: hashToken(refreshToken),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
     });
 
     await logRepository.create({
@@ -49,8 +50,9 @@ export const authService = {
       actorId: user.id,
       message: `User ${user.email} (${user.role}) logged in`,
     });
+    logger.info('User login recorded', { userId: user.id, category: 'AUDIT' });
 
-    logger.info({ userId: user.id, role: user.role }, 'User authenticated');
+    logger.info('User authenticated', { userId: user.id, role: user.role, category: 'AUTH' });
 
     return {
       user: {
@@ -100,6 +102,7 @@ export const authService = {
         actorId,
         message: 'User logged out',
       });
+      logger.info('User logout recorded', { userId: actorId, category: 'AUDIT' });
     }
   },
 };

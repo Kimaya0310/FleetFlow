@@ -1,180 +1,50 @@
-# FleetFlow — Enterprise Backend Architecture
+# FleetFlow Backend Architecture
 
-## 1. Layered Architecture
+## Runtime flow
 
 ```mermaid
 flowchart TD
-    Client["Client (Admin Console / Rider App)"] --> Security["Security Middlewares (Helmet, CORS, Rate Limiter)"]
-    Security --> Routes["Presentation Layer: Express Routes (/api/v1/*)"]
-    Routes --> AuthMW["Auth & RBAC Middlewares (JWT + Role Check)"]
-    AuthMW --> ValMW["Validation Middleware (Zod Schemas)"]
-    ValMW --> Controllers["Controllers (HTTP Request / Response Only)"]
-    Controllers --> Services["Business Services Layer (SOLID Domain Logic)"]
-    Services --> EventBus["Domain Event Bus"]
-    EventBus --> Socket["Socket.IO Real-Time Broadcaster"]
-    Services --> Repos["Repository Layer (Data Access Abstraction)"]
-    Repos --> Prisma["Prisma ORM"]
-    Prisma --> Postgres[("PostgreSQL Database")]
-    Jobs["Node Cron Background Jobs"] --> Services
+    Client --> Express[Express middleware]
+    Express --> Routes[Implemented /api/v1 routes]
+    Routes --> Auth[JWT and role middleware]
+    Auth --> Validation[Zod request validation]
+    Validation --> Controllers
+    Controllers --> Services
+    Services --> Repositories
+    Repositories --> Prisma[Prisma Client]
+    Prisma --> PostgreSQL
+    Services --> Events[In-process domain event bus]
+    Events --> Socket[Authenticated Socket.IO bridge]
+    Jobs[node-cron registration foundation] --> Services
 ```
 
----
+`backend/src/server.js` connects PostgreSQL, creates the HTTP server, initializes Socket.IO, starts the scheduler, and performs graceful shutdown. The scheduler currently has no registered tasks.
 
-## 2. Folder Structure & Responsibilities
+## Source of truth
 
-| Directory / File | Responsibility |
-| :--- | :--- |
-| `prisma/schema.prisma` | PostgreSQL schema with UUIDs, enums, foreign keys, composite indexes, and soft deletes. |
-| `src/config/` | Environment variables (`env.js`), Prisma singleton (`prisma.js`), and Pino logger (`logger.js`). |
-| `src/constants/` | Roles (`ADMIN`, `RIDER`), order/rider statuses, allowed state transitions, HTTP status codes. |
-| `src/middlewares/` | JWT authentication, RBAC role guards, Zod request validation, rate limiting, centralized error handler. |
-| `src/validators/` | Zod schemas for UUIDs, coordinates (`lat`/`lng`), amounts, statuses, roles, and payloads. |
-| `src/repositories/` | Pure database query layer wrapping Prisma (`user`, `order`, `rider`, `store`, `notification`, `log`). |
-| `src/services/` | All 11 independent business services containing domain rules and transactions. |
-| `src/controllers/` | Thin HTTP handlers delegating to services and returning standardized JSON responses. |
-| `src/routes/` | Versioned REST API route definitions (`/api/v1/*`) with middleware bindings. |
-| `src/jobs/` | Scheduled `node-cron` workers (Auto-Cancel, Movement Engine, Analytics, Log Cleanup). |
-| `src/events/` | In-process `EventEmitter` decoupling business services from Socket.IO transport. |
-| `src/socket/` | Authenticated Socket.IO server with role/rider rooms (`role:ADMIN`, `rider:<id>`). |
-| `src/utils/` & `src/helpers/` | `AppError` hierarchy, `apiResponse` formatter, Haversine `geo.js`, JWT helpers, `asyncHandler`. |
-| `src/seed/` | Idempotent database seeder for initial Admin, Rider, and Store records. |
-| `tests/` | Unit, integration, business rule, and API test suites. |
+- Database schema and migration history: `backend/prisma/schema.prisma` and `backend/prisma/migrations/`.
+- Backend runtime constants: `backend/src/constants/index.js`.
+- Runtime environment: `backend/src/config/env.js`, populated from `backend/.env` or `backend/.env.test`.
+- API route registry: `backend/src/routes/index.js`; all implemented business routes are mounted below `/api/v1`.
+- Success/error envelopes: `backend/src/utils/apiResponse.js` and `backend/src/middlewares/error.middleware.js`.
+- Frontend API base URL defaults to `http://localhost:5000/api/v1`; response envelopes are unwrapped in the Axios client and UI status/role values are mapped in service adapters.
 
----
+## Domain data
 
-## 3. Database Relationships (ER Diagram)
+The canonical schema contains User, Rider, Store, Order, OrderHistory, RefreshToken, Notification, and SystemLog models. Enums are RoleType, RiderStatus, OrderStatus, and NotificationType. Repositories query those models using matching camelCase fields, and model names map to the existing plural snake_case table names.
 
-```mermaid
-erDiagram
-    USERS ||--o| RIDERS : "has profile"
-    USERS ||--o{ REFRESH_TOKENS : "owns"
-    USERS ||--o{ NOTIFICATIONS : "receives"
-    USERS ||--o{ SYSTEM_LOGS : "acts in"
-    STORES ||--o{ ORDERS : "fulfills"
-    RIDERS ||--o{ ORDERS : "delivers"
-    ORDERS ||--o{ ORDER_HISTORY : "tracks"
-```
+## Authentication and authorization
 
----
+Login verifies bcryptjs password hashes and returns an access JWT plus a refresh JWT. Refresh token hashes are stored in `RefreshToken`; logout revokes the supplied token. HTTP and Socket.IO use the same JWT helper and environment secrets. HTTP role middleware uses the shared `ROLES` constants. Rider reads and status updates check ownership at the controller boundary.
 
-## 4. Authentication & RBAC Flow
+## Order lifecycle
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant R as Auth Route
-    participant M as Auth/Role Middleware
-    participant S as Auth Service
-    participant DB as PostgreSQL
+`statusService` enforces the shared transition map and writes order history in a transaction. Assignment chooses the nearest eligible rider and updates rider/order data in a transaction. Movement and auto-cancel services exist, while scheduled execution remains unconfigured.
 
-    C->>R: POST /api/v1/auth/login (email, password)
-    R->>S: authService.login()
-    S->>DB: Find User & Verify bcrypt hash
-    DB-->>S: User + RiderProfile
-    S-->>C: 200 OK { accessToken (15m), refreshToken (7d) }
+## Logging and events
 
-    C->>R: GET /api/v1/orders (Bearer accessToken)
-    R->>M: authenticate() -> authorize('ADMIN')
-    M-->>C: 401/403 if invalid or RIDER role
-    M->>R: Pass to orderController.list
-```
+One Pino logger writes structured JSON to stdout. HTTP request, error, audit, and domain-event logs share this logger; state changes also persist selected records through `SystemLog`. The event bus sends order, rider location, and notification events to the authenticated Socket.IO rooms.
 
----
+## Known scope boundaries
 
-## 5. Order Lifecycle State Machine
-
-```mermaid
-stateDiagram-v2
-    [*] --> PLACED
-    PLACED --> ACCEPTED : Admin Accepts
-    PLACED --> CANCELLED : Admin / Auto-Cancel (>2m)
-    ACCEPTED --> RIDER_ASSIGNED : Nearest Rider Algorithm
-    ACCEPTED --> CANCELLED : Admin Cancels
-    RIDER_ASSIGNED --> PICKED_UP : Rider Reaches Store
-    PICKED_UP --> DELIVERED : Rider Reaches Customer
-    DELIVERED --> [*]
-    CANCELLED --> [*]
-```
-
-**Enforced Rules (`statusService.validateTransition`)**:
-- No skipping states (e.g., `PLACED` cannot jump to `DELIVERED`).
-- No backwards transitions (e.g., `PICKED_UP` cannot revert to `ACCEPTED`).
-- Cancellation is permitted **only** in `PLACED` or `ACCEPTED` states (before rider assignment).
-
----
-
-## 6. Auto-Assignment & Movement Engine Sequence
-
-```mermaid
-sequenceDiagram
-    participant Cron as Movement Job (1s)
-    participant Assign as Assignment Service
-    participant Move as Movement Service
-    participant Status as Status Service
-    participant DB as PostgreSQL
-    participant WS as Socket.IO
-
-    Note over Assign: On Order Accepted
-    Assign->>DB: Fetch ONLINE/BUSY riders with activeOrdersCount < 2
-    Assign->>Assign: Compute Haversine distance to Store
-    Assign->>DB: Atomic Transaction: Assign Rider & Increment Workload
-    Assign->>WS: Emit order:updated + notification:new
-
-    loop Every 1 Second
-        Cron->>Move: stepActiveDeliveries()
-        Move->>DB: Fetch RIDER_ASSIGNED & PICKED_UP orders
-        Move->>DB: Update rider lat/lng toward Store or Customer
-        Move->>WS: Broadcast rider:location
-        alt Reached Store (RIDER_ASSIGNED)
-            Move->>Status: Transition to PICKED_UP
-        else Reached Customer (PICKED_UP)
-            Move->>Status: Transition to DELIVERED & Decrement Workload
-        end
-    end
-```
-
----
-
-## 7. REST API Specification (`/api/v1`)
-
-| Domain | Method & Path | Roles | Description |
-| :--- | :--- | :--- | :--- |
-| **Auth** | `POST /auth/login` | Public | Login with email & password, returns JWTs |
-| **Auth** | `POST /auth/refresh-token` | Public | Issue new short-lived access token |
-| **Auth** | `POST /auth/logout` | Authenticated | Revoke refresh token & log audit event |
-| **Orders** | `POST /orders` | `ADMIN` | Create new delivery order |
-| **Orders** | `GET /orders` | `ADMIN` | Paginated & filtered orders list |
-| **Orders** | `GET /orders/:id` | `ADMIN`, `RIDER` | Full order details + status timeline |
-| **Orders** | `POST /orders/:id/accept` | `ADMIN` | Accept order & trigger nearest-rider assignment |
-| **Orders** | `POST /orders/:id/cancel` | `ADMIN` | Cancel order (only before assignment) |
-| **Orders** | `PATCH /orders/:id/status` | `ADMIN`, `RIDER` | Validated lifecycle status transition |
-| **Riders** | `GET /riders` | `ADMIN` | List all riders & workloads |
-| **Riders** | `GET /riders/:id` | `ADMIN`, `RIDER` | Get rider profile & active orders |
-| **Riders** | `PATCH /riders/:id/location` | `ADMIN`, `RIDER` | Update live GPS coordinates & speed |
-| **Riders** | `GET /riders/:id/orders` | `ADMIN`, `RIDER` | Get orders assigned to rider |
-| **Stores** | `GET/POST/PUT/DELETE /stores` | `ADMIN` | Full Store CRUD with soft delete |
-| **Ops** | `GET /dashboard/overview` | `ADMIN` | KPIs & status counts |
-| **Ops** | `GET /analytics/report` | `ADMIN` | Delivery SLA, cancellation rate, rider stats |
-| **Ops** | `GET /map/live` | `ADMIN` | Live map snapshot (for 3s polling mode) |
-| **Ops** | `GET /notifications` | `ADMIN`, `RIDER` | Fetch user/global notifications |
-| **Ops** | `GET /logs` | `ADMIN` | Query non-archived system & audit logs |
-| **System** | `GET /health` | Public | DB connectivity & uptime probe |
-
-### Standard Response Envelope
-```json
-{
-  "success": true,
-  "message": "Order created successfully",
-  "data": { "id": "uuid", "orderCode": "ORD-8492" },
-  "meta": { "page": 1, "limit": 20, "total": 140 }
-}
-```
-```json
-{
-  "success": false,
-  "error": {
-    "code": "INVALID_STATUS_TRANSITION",
-    "message": "Invalid order status transition from PLACED to DELIVERED"
-  }
-}
-```
+The current API does not expose manual rider assignment or rider status management. The frontend keeps those controls in mock mode; in real API mode the service reports the missing operation instead of issuing a nonexistent URL. Analytics currently returns the fields implemented by its service; the UI's hourly/revenue chart series are mock-only. No cron task is registered yet.

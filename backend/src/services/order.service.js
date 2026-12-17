@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { orderRepository } from '../repositories/order.repository.js';
 import { storeRepository } from '../repositories/store.repository.js';
 import { logRepository } from '../repositories/log.repository.js';
@@ -5,13 +6,14 @@ import { statusService } from './status.service.js';
 import { assignmentService } from './assignment.service.js';
 import { ORDER_STATUS } from '../constants/index.js';
 import { haversineDistanceKm } from '../utils/geo.js';
-import { BusinessRuleError, NotFoundError } from '../utils/AppError.js';
+import { AuthorizationError, BusinessRuleError, NotFoundError } from '../utils/AppError.js';
 import { eventBus, DOMAIN_EVENTS } from '../events/eventBus.js';
 
 export const orderService = {
   async createOrder(payload, actorId) {
     const store = await storeRepository.findById(payload.storeId);
     if (!store) throw new NotFoundError('Store');
+    if (!store.isActive) throw new BusinessRuleError('Orders cannot be placed with an inactive store', 'STORE_INACTIVE');
 
     const distanceKm = Number(
       haversineDistanceKm(
@@ -22,20 +24,19 @@ export const orderService = {
       ).toFixed(2)
     );
 
-    const orderCode = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-    const order = await orderRepository.create({
-      ...payload,
-      orderCode,
-      distanceKm,
-      estimatedMinutes: Math.max(8, Math.round(distanceKm * 4.5 + 5)),
-    });
-
-    await logRepository.create({
-      level: 'INFO',
-      category: 'ORDER',
-      actorId,
-      message: `Order ${order.orderCode} created for store ${store.name}`,
-      meta: { orderId: order.id },
+    const order = await orderRepository.transaction(async (tx) => {
+      const created = await orderRepository.create({
+        ...payload,
+        orderCode: `ORD-${randomUUID()}`,
+        distanceKm,
+        estimatedMinutes: Math.max(8, Math.round(distanceKm * 4.5 + 5)),
+      }, tx);
+      await logRepository.create({
+        level: 'INFO', category: 'ORDER', actorId,
+        message: `Order ${created.orderCode} created for store ${store.name}`,
+        meta: { orderId: created.id, status: ORDER_STATUS.PLACED },
+      }, tx);
+      return created;
     });
 
     eventBus.emit(DOMAIN_EVENTS.ORDER_UPDATED, order);
@@ -49,16 +50,72 @@ export const orderService = {
       status: query.status,
       storeId: query.storeId,
       riderId: query.riderId,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      search: query.search,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
       page,
       limit,
     });
     return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   },
 
-  async getOrderById(id) {
+  async getOrderById(id, actor = null) {
     const order = await orderRepository.findById(id);
     if (!order) throw new NotFoundError('Order');
+    this.assertCanAccess(order, actor);
     return order;
+  },
+
+  assertCanAccess(order, actor) {
+    if (actor?.role === 'RIDER' && order.riderId !== actor.riderId) {
+      throw new AuthorizationError('Riders can only access their assigned orders');
+    }
+  },
+
+  async getOrderHistory(id, actor = null) {
+    const order = await this.getOrderById(id, actor);
+    return order.history ?? orderRepository.findHistory(id);
+  },
+
+  async updateOrder(id, changes, actorId) {
+    return orderRepository.transaction(async (tx) => {
+      const current = await orderRepository.findById(id, tx);
+      if (!current) throw new NotFoundError('Order');
+      if (current.status !== ORDER_STATUS.PLACED) {
+        throw new BusinessRuleError('Only PLACED orders can be edited', 'ORDER_NOT_EDITABLE');
+      }
+      const store = changes.storeId ? await storeRepository.findById(changes.storeId) : current.store;
+      if (!store) throw new NotFoundError('Store');
+      if (!store.isActive) throw new BusinessRuleError('Orders cannot use an inactive store', 'STORE_INACTIVE');
+      const next = { ...changes };
+      if (changes.storeId || changes.deliveryLatitude !== undefined || changes.deliveryLongitude !== undefined) {
+        const lat = changes.deliveryLatitude ?? current.deliveryLatitude;
+        const lng = changes.deliveryLongitude ?? current.deliveryLongitude;
+        const distanceKm = Number(haversineDistanceKm(store.latitude, store.longitude, lat, lng).toFixed(2));
+        next.distanceKm = distanceKm;
+        next.estimatedMinutes = Math.max(8, Math.round(distanceKm * 4.5 + 5));
+      }
+      const updated = await orderRepository.update(id, next, tx);
+      await logRepository.create({ level: 'INFO', category: 'ORDER', actorId,
+        message: `Order ${updated.orderCode} updated`, meta: { orderId: id, changes: Object.keys(changes) } }, tx);
+      return updated;
+    });
+  },
+
+  async deleteOrder(id, actorId) {
+    return orderRepository.transaction(async (tx) => {
+      const order = await orderRepository.findById(id, tx);
+      if (!order) throw new NotFoundError('Order');
+      if (![ORDER_STATUS.PLACED, ORDER_STATUS.CANCELLED].includes(order.status)) {
+        throw new BusinessRuleError('Only PLACED or CANCELLED orders can be deleted', 'ORDER_NOT_DELETABLE');
+      }
+      const deleted = await orderRepository.softDelete(id, tx);
+      await logRepository.create({ level: 'INFO', category: 'ORDER', actorId,
+        message: `Order ${order.orderCode} soft-deleted`, meta: { orderId: id } }, tx);
+      return deleted;
+    });
   },
 
   async acceptOrder(id, actorId) {
@@ -72,7 +129,8 @@ export const orderService = {
     // Attempt immediate auto-assignment; if no rider is free, order stays ACCEPTED
     try {
       return await assignmentService.assignNearestRider(id, actorId);
-    } catch {
+    } catch (error) {
+      if (!['NO_RIDERS_AVAILABLE', 'ASSIGNMENT_NOT_ALLOWED'].includes(error.code)) throw error;
       return orderRepository.findById(id);
     }
   },
@@ -81,15 +139,7 @@ export const orderService = {
     const order = await orderRepository.findById(id);
     if (!order) throw new NotFoundError('Order');
 
-    if (
-      order.status !== ORDER_STATUS.PLACED &&
-      order.status !== ORDER_STATUS.ACCEPTED
-    ) {
-      throw new BusinessRuleError(
-        'Orders can only be cancelled before a rider is assigned',
-        'CANCELLATION_WINDOW_CLOSED'
-      );
-    }
+    if (![ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED].includes(order.status)) throw new BusinessRuleError('Orders can only be cancelled before a rider is assigned', 'CANCELLATION_WINDOW_CLOSED');
 
     return statusService.transitionOrderStatus({
       orderId: id,
@@ -99,7 +149,8 @@ export const orderService = {
     });
   },
 
-  async updateOrderStatus(id, status, note, actorId) {
+  async updateOrderStatus(id, status, note, actorId, actor = null) {
+    await this.getOrderById(id, actor);
     return statusService.transitionOrderStatus({
       orderId: id,
       toStatus: status,
