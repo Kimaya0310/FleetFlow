@@ -8,6 +8,16 @@ export function useDashboard() {
   if (!ctx) throw new Error('useDashboard must be used inside OperationsProvider');
 
   const stats = useMemo(() => {
+    if (!USE_MOCK_API && ctx.dashboardOverview) {
+      return {
+        totalOrders: ctx.dashboardOverview.totalOrders,
+        deliveredToday: ctx.dashboardOverview.deliveredToday,
+        activeRiders: ctx.dashboardOverview.activeRiders,
+        totalRiders: ctx.dashboardOverview.totalRiders,
+        revenue: ctx.dashboardOverview.revenue,
+        statusCounts: ctx.dashboardOverview.statusCounts,
+      };
+    }
     const deliveredCount = ctx.orders.filter((o) => o.status === ORDER_STATUS.DELIVERED).length +
       (USE_MOCK_API ? 1280 : 0);
     const activeRidersCount = ctx.riders.filter(
@@ -26,7 +36,7 @@ export function useDashboard() {
       totalRiders: ctx.riders.length,
       revenue: totalRevenue,
     };
-  }, [ctx.orders, ctx.riders]);
+  }, [ctx.orders, ctx.riders, ctx.dashboardOverview]);
 
   return {
     stats,

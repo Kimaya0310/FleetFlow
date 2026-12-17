@@ -9,9 +9,9 @@ import { USE_MOCK_API } from '../api/axiosClient';
 export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { tickTelemetry } = useMap();
+  const { refetch } = useMap();
 
-  usePolling(tickTelemetry, 1200, USE_MOCK_API);
+  usePolling(() => refetch({ silent: true }), 5000, !USE_MOCK_API);
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100">

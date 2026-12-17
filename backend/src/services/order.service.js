@@ -6,11 +6,15 @@ import { statusService } from './status.service.js';
 import { assignmentService } from './assignment.service.js';
 import { ORDER_STATUS } from '../constants/index.js';
 import { haversineDistanceKm } from '../utils/geo.js';
-import { AuthorizationError, BusinessRuleError, NotFoundError } from '../utils/AppError.js';
+import { AuthorizationError, BusinessRuleError, ConflictError, NotFoundError } from '../utils/AppError.js';
 import { eventBus, DOMAIN_EVENTS } from '../events/eventBus.js';
 
 export const orderService = {
-  async createOrder(payload, actorId) {
+  async createOrder(payload, actorId, idempotencyKey = null) {
+    if (idempotencyKey) {
+      const existing = await orderRepository.findByIdempotencyKey(idempotencyKey);
+      if (existing) return this.resolveDuplicateRequest(existing, payload);
+    }
     const store = await storeRepository.findById(payload.storeId);
     if (!store) throw new NotFoundError('Store');
     if (!store.isActive) throw new BusinessRuleError('Orders cannot be placed with an inactive store', 'STORE_INACTIVE');
@@ -24,23 +28,40 @@ export const orderService = {
       ).toFixed(2)
     );
 
-    const order = await orderRepository.transaction(async (tx) => {
-      const created = await orderRepository.create({
-        ...payload,
-        orderCode: `ORD-${randomUUID()}`,
-        distanceKm,
-        estimatedMinutes: Math.max(8, Math.round(distanceKm * 4.5 + 5)),
-      }, tx);
-      await logRepository.create({
-        level: 'INFO', category: 'ORDER', actorId,
-        message: `Order ${created.orderCode} created for store ${store.name}`,
-        meta: { orderId: created.id, status: ORDER_STATUS.PLACED },
-      }, tx);
-      return created;
-    });
+    let order;
+    try {
+      order = await orderRepository.transaction(async (tx) => {
+        const created = await orderRepository.create({
+          ...payload,
+          orderCode: `ORD-${randomUUID()}`,
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+          distanceKm,
+          estimatedMinutes: Math.max(8, Math.round(distanceKm * 4.5 + 5)),
+        }, tx, actorId);
+        await logRepository.create({
+          level: 'INFO', category: 'ORDER', actorId,
+          message: `Order ${created.orderCode} created for store ${store.name}`,
+          meta: { orderId: created.id, status: ORDER_STATUS.PLACED },
+        }, tx);
+        return created;
+      });
+    } catch (error) {
+      if (idempotencyKey && error.code === 'P2002') {
+        const existing = await orderRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing) return this.resolveDuplicateRequest(existing, payload);
+      }
+      throw error;
+    }
 
     eventBus.emit(DOMAIN_EVENTS.ORDER_UPDATED, order);
     return order;
+  },
+
+  resolveDuplicateRequest(existing, payload) {
+    const fields = ['storeId', 'customerName', 'customerPhone', 'deliveryAddress', 'deliveryLatitude', 'deliveryLongitude', 'amount', 'itemCount'];
+    const matches = fields.every((key) => (payload[key] ?? (key === 'itemCount' ? 1 : undefined)) === existing[key]);
+    if (!matches) throw new ConflictError('Idempotency key was already used with a different order payload');
+    return existing;
   },
 
   async getOrders(query) {
@@ -98,6 +119,8 @@ export const orderService = {
         next.estimatedMinutes = Math.max(8, Math.round(distanceKm * 4.5 + 5));
       }
       const updated = await orderRepository.update(id, next, tx);
+      await orderRepository.createHistory({ orderId: id, fromStatus: current.status, toStatus: current.status,
+        actorId, note: `Order details updated: ${Object.keys(changes).join(', ')}` }, tx);
       await logRepository.create({ level: 'INFO', category: 'ORDER', actorId,
         message: `Order ${updated.orderCode} updated`, meta: { orderId: id, changes: Object.keys(changes) } }, tx);
       return updated;
@@ -112,9 +135,25 @@ export const orderService = {
         throw new BusinessRuleError('Only PLACED or CANCELLED orders can be deleted', 'ORDER_NOT_DELETABLE');
       }
       const deleted = await orderRepository.softDelete(id, tx);
+      await orderRepository.createHistory({ orderId: id, fromStatus: order.status, toStatus: order.status,
+        actorId, note: 'Order soft-deleted' }, tx);
       await logRepository.create({ level: 'INFO', category: 'ORDER', actorId,
         message: `Order ${order.orderCode} soft-deleted`, meta: { orderId: id } }, tx);
       return deleted;
+    });
+  },
+
+  async restoreOrder(id, reason, actorId) {
+    return orderRepository.transaction(async (tx) => {
+      const order = await orderRepository.findByIdIncludingDeleted(id, tx);
+      if (!order) throw new NotFoundError('Order');
+      if (!order.deletedAt) throw new BusinessRuleError('Order is not deleted', 'ORDER_NOT_DELETED');
+      const restored = await orderRepository.restore(id, tx);
+      await orderRepository.createHistory({ orderId: id, fromStatus: order.status, toStatus: order.status,
+        actorId, note: reason || 'Order restored' }, tx);
+      await logRepository.create({ level: 'INFO', category: 'ORDER', actorId,
+        message: `Order ${order.orderCode} restored`, meta: { orderId: id, reason: reason || null } }, tx);
+      return restored;
     });
   },
 

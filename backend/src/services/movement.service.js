@@ -8,10 +8,12 @@ import { eventBus, DOMAIN_EVENTS } from '../events/eventBus.js';
 export const movementService = {
   async stepActiveDeliveries() {
     const activeOrders = await orderRepository.findActiveTransitOrders();
+    const movedRiders = new Set();
 
     for (const order of activeOrders) {
       const { rider, store } = order;
-      if (!rider) continue;
+      if (!rider || movedRiders.has(rider.id)) continue;
+      movedRiders.add(rider.id);
 
       const isHeadingToStore = order.status === ORDER_STATUS.RIDER_ASSIGNED;
       const targetLat = isHeadingToStore ? store.latitude : order.deliveryLatitude;
@@ -31,6 +33,7 @@ export const movementService = {
         latitude: step.latitude,
         longitude: step.longitude,
         remainingKm: step.remainingKm,
+        heading: rider.heading,
       });
 
       if (step.arrived) {

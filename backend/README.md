@@ -61,5 +61,5 @@ All handlers use the standard `{ success, message, data, meta? }` success envelo
 
 See `.env.example` for required variables. The Dockerfile builds from the repository root so it can copy the canonical backend Prisma directory. `docker-compose.yml` starts PostgreSQL, applies committed migrations in a one-shot service, then starts the API.
 
-Pino emits structured JSON logs to stdout; request, application, audit, and domain event records use the same logger. Database-backed system logs are retained for the existing operations endpoint. The cron scheduler and Socket.IO startup are connected, but no cron jobs are currently registered.
+Pino emits structured JSON logs to stdout; request, application, audit, and domain event records use the same logger. Database-backed system logs are retained for the existing operations endpoint. After the database and Socket.IO initialize, the server registers rider movement (`MOVEMENT_INTERVAL_SECONDS`, default 1) and stale placed-order cancellation checks (`AUTO_CANCEL_CHECK_INTERVAL_SECONDS`, default 10). Orders are cancelled only after `AUTO_CANCEL_TIMEOUT` (default 120000 milliseconds). Graceful shutdown stops the scheduled tasks and waits for active runs.
 

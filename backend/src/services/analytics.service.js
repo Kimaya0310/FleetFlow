@@ -3,37 +3,47 @@ import { riderRepository } from '../repositories/rider.repository.js';
 
 export const analyticsService = {
   async getDashboardOverview() {
-    const [statusCounts, revenueAgg, riders] = await Promise.all([
+    const [statusCounts, revenueAgg, riderStatusCounts, deliveredToday] = await Promise.all([
       orderRepository.countByStatus(),
       orderRepository.aggregateRevenue(),
-      riderRepository.findAll(),
+      riderRepository.countByStatus(),
+      orderRepository.countDeliveredToday(),
     ]);
+    const activeRiders = ['ONLINE', 'AVAILABLE', 'BUSY'].reduce((count, status) => count + (riderStatusCounts[status] || 0), 0);
+    const totalRiders = Object.values(riderStatusCounts).reduce((count, value) => count + value, 0);
 
     return {
       totalOrders: revenueAgg.totalOrders,
-      deliveredToday: statusCounts.DELIVERED || 0,
-      activeRiders: riders.filter((r) => r.status !== 'OFFLINE').length,
-      totalRiders: riders.length,
+      deliveredToday,
+      activeRiders,
+      totalRiders,
       revenue: revenueAgg.totalRevenue,
       statusCounts,
     };
   },
 
   async getAnalyticsReport() {
-    const [statusCounts, revenueAgg, riders] = await Promise.all([
+    const [statusCounts, revenueAgg, riders, deliveryMetrics] = await Promise.all([
       orderRepository.countByStatus(),
       orderRepository.aggregateRevenue(),
-      riderRepository.findAll(),
+      riderRepository.findForAnalytics(),
+      orderRepository.getDeliveryMetrics(),
     ]);
 
     const total = Object.values(statusCounts).reduce((a, b) => a + b, 0) || 1;
     const cancelled = statusCounts.CANCELLED || 0;
 
+    const topRider = [...riders].sort((a, b) => b.deliveriesToday - a.deliveriesToday)[0];
+
     return {
       summary: {
-        averageDeliveryMinutes: 14.2,
+        averageDeliveryMinutes: deliveryMetrics.averageDeliveryMinutes == null
+          ? null : Number(deliveryMetrics.averageDeliveryMinutes.toFixed(1)),
+        averageDistanceKm: deliveryMetrics.averageDistanceKm == null
+          ? null : Number(deliveryMetrics.averageDistanceKm.toFixed(2)),
         cancellationRatePercent: Number(((cancelled / total) * 100).toFixed(2)),
-        topRider: riders[0]?.user?.fullName || null,
+        topRider: topRider?.user?.fullName || null,
+        topRiderDeliveries: topRider?.deliveriesToday || 0,
         totalRevenue: revenueAgg.totalRevenue,
       },
       statusDistribution: statusCounts,

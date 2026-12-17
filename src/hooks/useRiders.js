@@ -6,6 +6,7 @@ export function useRiders() {
   if (!ctx) throw new Error('useRiders must be used inside OperationsProvider');
   return {
     riders: ctx.riders,
+    riderDashboard: ctx.riderDashboard,
     loading: ctx.loading,
     error: ctx.error,
     refetch: ctx.refetch,

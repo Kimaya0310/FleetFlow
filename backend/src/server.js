@@ -40,11 +40,8 @@ const gracefulShutdown = async (signal) => {
   }, 10000);
 
   try {
-    stopScheduledJobs();
+    await stopScheduledJobs();
     await closeSocketServer();
-    await new Promise((resolve, reject) => {
-      server.close((err) => (err ? reject(err) : resolve()));
-    });
     await disconnectDatabase();
     clearTimeout(forceExitTimer);
     logger.info('Graceful shutdown completed.');

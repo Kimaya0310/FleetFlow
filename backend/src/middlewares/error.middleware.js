@@ -51,7 +51,7 @@ export const errorMiddleware = (err, req, res, _next) => {
   const logPayload = {
     requestId: req.requestId,
     method: req.method,
-    path: req.originalUrl,
+    path: req.path,
     statusCode: normalizedError.statusCode,
     code: normalizedError.code,
     stack: err.stack,

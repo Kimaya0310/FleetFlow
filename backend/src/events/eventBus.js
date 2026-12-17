@@ -8,7 +8,7 @@ class DomainEventBus extends EventEmitter {
   }
 
   emit(eventName, ...args) {
-    logger.info('Domain event emitted', { eventName });
+    logger.debug('Domain event emitted', { eventName });
     return super.emit(eventName, ...args);
   }
 }

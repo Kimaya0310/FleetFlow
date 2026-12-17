@@ -4,11 +4,12 @@ import { orderRepository } from '../repositories/order.repository.js';
 
 export const mapService = {
   async getLiveMapSnapshot() {
-    const [riders, stores, activeOrders] = await Promise.all([
+    const [riderResult, stores, activeOrders] = await Promise.all([
       riderRepository.findAll(),
       storeRepository.findAll({ isActive: true }),
       orderRepository.findActiveTransitOrders(),
     ]);
+    const [riders] = riderResult;
 
     return {
       riders: riders.map((r) => ({

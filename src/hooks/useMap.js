@@ -15,6 +15,6 @@ export function useMap() {
     selectedRiderId: ctx.selectedRiderId,
     setSelectedRiderId: ctx.setSelectedRiderId,
     selectedRider,
-    tickTelemetry: ctx.tickTelemetry,
+    refetch: ctx.refetch,
   };
 }

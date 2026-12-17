@@ -60,11 +60,14 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
   };
 
   const centerCoords = useMemo(() => {
+    if (Number.isFinite(selectedRider?.lat) && Number.isFinite(selectedRider?.lng)) {
+      return [selectedRider.lat, selectedRider.lng];
+    }
     if (selectedRider?.routeCoords?.length) {
       return interpolateLatLng(selectedRider.routeCoords, selectedRider.routeProgress);
     }
     return [12.966, 77.624];
-  }, [selectedRider?.id]);
+  }, [selectedRider?.id, selectedRider?.lat, selectedRider?.lng, selectedRider?.routeCoords, selectedRider?.routeProgress]);
 
   return (
     <div
@@ -223,9 +226,11 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
 
           {/* Moving Riders */}
           {riders.map((rider) => {
-            const pos = interpolateLatLng(rider.routeCoords, rider.routeProgress);
+            const pos = Number.isFinite(rider.lat) && Number.isFinite(rider.lng)
+              ? [rider.lat, rider.lng]
+              : interpolateLatLng(rider.routeCoords, rider.routeProgress);
             const isSelected = rider.id === selectedRiderId;
-            const isOffline = rider.status === 'Offline';
+            const isOffline = ['Offline', 'Inactive'].includes(rider.status);
             const bg = isOffline ? '#64748B' : isSelected ? '#2563EB' : '#0F172A';
             const size = isSelected ? 32 : 26;
 
@@ -237,10 +242,21 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
                   click: () => onSelectRider && onSelectRider(rider.id),
                 }}
                 icon={createDivIcon(
-                  `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;box-shadow:0 4px 12px rgba(37,99,235,0.35);transition:all 0.3s ease">${rider.initials}</div>`,
+                  `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;box-shadow:0 4px 12px rgba(37,99,235,0.35);transition:all 0.3s ease;transform:rotate(${Number.isFinite(rider.heading) ? rider.heading : 0}deg)">${rider.initials}</div>`,
                   [size, size]
                 )}
-              />
+              >
+                <Popup>
+                  <div className="text-xs font-sans">
+                    <p className="font-bold">{rider.name}</p>
+                    <p className="text-slate-500">{rider.status}{Number.isFinite(rider.heading) ? ` • Heading ${rider.heading}°` : ''}</p>
+                    <p className="mt-1 font-medium">Assigned orders: {rider.assignedOrderIds?.length || 0}</p>
+                    {(rider.assignedOrders || []).map((order) => (
+                      <p key={order.id} className="text-slate-500">{order.orderCode || order.id} · {order.status}</p>
+                    ))}
+                  </div>
+                </Popup>
+              </Marker>
             );
           })}
         </MapContainer>
@@ -302,7 +318,7 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
                     <Route className="w-3.5 h-3.5 text-[#7C3AED]" /> Remaining
                   </div>
                   <p className="font-mono-num text-xs font-semibold text-[#0F172A] dark:text-slate-100 mt-1">
-                    {selectedRider.remainingDistance} km
+                    {selectedRider.assignedOrders?.[0]?.distance || '—'}
                   </p>
                 </div>
 
@@ -321,7 +337,9 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
                   <Navigation className="w-3.5 h-3.5" /> Active Route
                 </div>
                 <p className="text-xs font-medium text-[#0F172A] dark:text-slate-200 mt-1">
-                  {selectedRider.currentRouteLabel}
+                  {selectedRider.assignedOrders?.[0]
+                    ? `${selectedRider.assignedOrders[0].status} · ${selectedRider.assignedOrders[0].store}`
+                    : 'No active delivery'}
                 </p>
               </div>
 
@@ -334,7 +352,9 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
                 </div>
                 {selectedRider.assignedOrderIds.length > 0 ? (
                   <div className="space-y-1.5">
-                    {selectedRider.assignedOrderIds.map((oid) => (
+                    {selectedRider.assignedOrderIds.map((oid) => {
+                      const order = selectedRider.assignedOrders?.find((item) => (item.orderCode || item.id) === oid);
+                      return (
                       <div
                         key={oid}
                         className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-700/60 text-xs"
@@ -343,9 +363,10 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
                           <Package className="w-3.5 h-3.5 text-[#2563EB]" />
                           {oid}
                         </span>
-                        <span className="text-[11px] text-[#22C55E] font-medium">En Route</span>
+                        <span className="text-[11px] text-[#22C55E] font-medium">{order?.status || 'En Route'}</span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-xs text-[#64748B] italic">No active orders assigned.</p>

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ROUTES } from '../constants/routes';
 import { ORDER_STATUS } from '../constants/status';
+import { USE_MOCK_API } from '../api/axiosClient';
 import { useOrders } from '../hooks/useOrders';
 import { useDashboard } from '../hooks/useDashboard';
 import { useMap } from '../hooks/useMap';
@@ -99,11 +100,25 @@ export default function AdminDashboard() {
   const statusCounts = useMemo(() => {
     const map = {};
     STATUS_CARD_META.forEach((m) => (map[m.status] = 0));
+    if (!USE_MOCK_API && stats.statusCounts) {
+      const apiStatusByUiStatus = {
+        [ORDER_STATUS.PLACED]: 'PLACED',
+        [ORDER_STATUS.ACCEPTED]: 'ACCEPTED',
+        [ORDER_STATUS.ASSIGNED]: 'RIDER_ASSIGNED',
+        [ORDER_STATUS.PICKED_UP]: 'PICKED_UP',
+        [ORDER_STATUS.DELIVERED]: 'DELIVERED',
+        [ORDER_STATUS.CANCELLED]: 'CANCELLED',
+      };
+      STATUS_CARD_META.forEach(({ status }) => {
+        map[status] = stats.statusCounts[apiStatusByUiStatus[status]] || 0;
+      });
+      return map;
+    }
     orders.forEach((o) => {
       if (map[o.status] !== undefined) map[o.status] += 1;
     });
     return map;
-  }, [orders]);
+  }, [orders, stats.statusCounts]);
 
   const recentOrders = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -185,7 +200,7 @@ export default function AdminDashboard() {
                 <span>Accept</span>
               </Button>
             )}
-            {o.status !== ORDER_STATUS.DELIVERED && o.status !== ORDER_STATUS.CANCELLED && (
+            {[ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED].includes(o.status) && (
               <Button
                 variant="outline"
                 size="xs"
@@ -334,7 +349,7 @@ export default function AdminDashboard() {
         onClose={() => setConfirmCancelId(null)}
         onConfirm={() => confirmCancelId && cancelOrder(confirmCancelId)}
         title="Cancel Order"
-        message={`Are you sure you want to cancel ${confirmCancelId}? This will notify the store and unassign any dispatched rider.`}
+        message={`Are you sure you want to cancel ${confirmCancelId}? Orders can only be cancelled before rider assignment.`}
         confirmText="Yes, Cancel Order"
       />
     </motion.div>

@@ -1,6 +1,8 @@
 import { env } from './env.js';
 
-const allowedOrigins = env.clientUrl.split(',').map((origin) => origin.trim());
+const allowedOrigins = env.clientUrl
+  .split(',')
+  .map((origin) => new URL(origin.trim()).origin);
 
 export const corsOptions = {
   origin: (origin, callback) => {

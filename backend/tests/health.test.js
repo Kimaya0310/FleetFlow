@@ -60,4 +60,10 @@ describe('Health & System Endpoints', () => {
     expect(res.body.success).toBe(false);
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
+
+  test('Protected routes still require authentication', async () => {
+    const res = await request(app).get('/api/v1/orders');
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('AUTHENTICATION_ERROR');
+  });
 });

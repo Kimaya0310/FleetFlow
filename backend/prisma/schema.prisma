@@ -16,6 +16,17 @@ enum RiderStatus {
   ONLINE
   BUSY
   OFFLINE
+  AVAILABLE
+  ON_DELIVERY
+  INACTIVE
+}
+
+enum VehicleType {
+  BICYCLE
+  MOTORCYCLE
+  SCOOTER
+  CAR
+  VAN
 }
 
 enum OrderStatus {
@@ -49,6 +60,7 @@ model User {
   notifications Notification[]
   systemLogs    SystemLog[]
   orderChanges  OrderHistory[]
+  assignmentChanges OrderAssignmentHistory[]
 
   @@map("users")
 }
@@ -57,19 +69,26 @@ model Rider {
   id                String      @id @default(uuid()) @db.Uuid
   userId            String      @unique @db.Uuid
   phone             String?     @db.VarChar(24)
+  vehicleType       VehicleType?
   vehicleNumber     String?     @db.VarChar(32)
+  profileImage      String?     @db.VarChar(500)
   status            RiderStatus @default(OFFLINE)
   latitude          Float       @default(0)
   longitude         Float       @default(0)
   speedKmh          Float       @default(0)
+  heading           Float       @default(0)
   activeOrdersCount Int         @default(0)
+  maximumActiveOrders Int        @default(2)
   deliveriesToday   Int         @default(0)
   lastLocationAt    DateTime?   @db.Timestamptz(3)
+  lastAssignedAt    DateTime?   @db.Timestamptz(3)
   deletedAt         DateTime?   @db.Timestamptz(3)
   createdAt         DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
   user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   orders            Order[]
+  assignmentHistory OrderAssignmentHistory[] @relation("AssignedRider")
+  previousAssignments OrderAssignmentHistory[] @relation("PreviousAssignment")
 
   @@index([status, activeOrdersCount])
   @@map("riders")
@@ -96,6 +115,7 @@ model Store {
 model Order {
   id                 String         @id @default(uuid()) @db.Uuid
   orderCode          String         @unique @db.VarChar(40)
+  idempotencyKey     String?        @unique @db.VarChar(128)
   storeId            String         @db.Uuid
   riderId            String?        @db.Uuid
   customerName       String         @db.VarChar(120)
@@ -120,6 +140,7 @@ model Order {
   store              Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
   rider              Rider?         @relation(fields: [riderId], references: [id], onDelete: SetNull)
   history            OrderHistory[]
+  assignmentHistory  OrderAssignmentHistory[]
 
   @@index([status, createdAt])
   @@index([riderId, status])
@@ -140,6 +161,25 @@ model OrderHistory {
 
   @@index([orderId, createdAt])
   @@map("order_history")
+}
+
+model OrderAssignmentHistory {
+  id               String   @id @default(uuid()) @db.Uuid
+  orderId          String   @db.Uuid
+  riderId          String   @db.Uuid
+  previousRiderId  String?  @db.Uuid
+  changedById      String?  @db.Uuid
+  distanceKm       Float
+  note             String?  @db.VarChar(500)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider            Rider    @relation("AssignedRider", fields: [riderId], references: [id], onDelete: Restrict)
+  previousRider    Rider?   @relation("PreviousAssignment", fields: [previousRiderId], references: [id], onDelete: SetNull)
+  changedBy        User?    @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([riderId, createdAt])
+  @@map("order_assignment_history")
 }
 
 model RefreshToken {

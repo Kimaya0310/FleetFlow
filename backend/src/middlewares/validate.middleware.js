@@ -1,7 +1,7 @@
 import { ValidationError } from '../utils/AppError.js';
 
 export const validate = (schema) => (req, _res, next) => {
-  const result = schema.safeParse({ body: req.body, params: req.params, query: req.query });
+  const result = schema.safeParse({ body: req.body, params: req.params, query: req.query, headers: req.headers });
   if (!result.success) {
     return next(new ValidationError('Request validation failed', result.error.issues));
   }

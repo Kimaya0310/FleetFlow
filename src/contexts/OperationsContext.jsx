@@ -1,10 +1,10 @@
-import React, { createContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { orderService } from '../services/orderService';
 import { riderService } from '../services/riderService';
 import { dashboardService } from '../services/dashboardService';
 import { INITIAL_ORDERS, INITIAL_RIDERS, INITIAL_NOTIFICATIONS } from '../data/mockData';
-import { ORDER_STATUS, RIDER_STATUS } from '../constants/status';
+import { ORDER_STATUS } from '../constants/status';
 import { USE_MOCK_API } from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
 
@@ -19,33 +19,59 @@ export function OperationsProvider({ children }) {
   const [globalSearch, setGlobalSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [dashboardOverview, setDashboardOverview] = useState(null);
+  const [riderDashboard, setRiderDashboard] = useState(null);
+  const refreshInFlight = useRef(false);
 
-  const fetchInitialData = useCallback(async () => {
+  const fetchInitialData = useCallback(async ({ silent = false } = {}) => {
+    if (refreshInFlight.current) return;
     if (!USE_MOCK_API && !isAuthenticated) {
       setOrders([]);
       setRiders([]);
+      setDashboardOverview(null);
+      setRiderDashboard(null);
       setLoading(false);
       return;
     }
-    setLoading(true);
+    refreshInFlight.current = true;
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const isRider = user?.role === 'rider' && user?.riderId;
-      const requests = isRider
-        ? [
-            orderService.getRiderOrders(user.riderId),
+      if (isRider) {
+        let dashboard;
+        if (USE_MOCK_API) {
+          const [riderProfiles, riderOrders] = await Promise.all([
             riderService.getCurrentRider(user.riderId),
-            Promise.resolve(null),
-          ]
-        : [orderService.getOrders(), riderService.getRiders(), dashboardService.getOverview()];
-      const [ordersData, ridersData, overview] = await Promise.all(requests);
-      setOrders(ordersData);
-      setRiders(ridersData);
-      if (overview?.notifications) setNotifications(overview.notifications);
+            orderService.getRiderOrders(user.riderId),
+          ]);
+          dashboard = {
+            profile: riderProfiles[0] || null,
+            currentOrders: riderOrders.filter((order) => [ORDER_STATUS.ASSIGNED, ORDER_STATUS.PICKED_UP].includes(order.status)),
+            deliveryHistory: riderOrders.filter((order) => order.status === ORDER_STATUS.DELIVERED),
+          };
+        } else {
+          dashboard = await riderService.getDashboard(user.riderId);
+        }
+        setRiderDashboard(dashboard);
+        setOrders([...(dashboard.currentOrders || []), ...(dashboard.deliveryHistory || [])]);
+        setRiders(dashboard.profile ? [dashboard.profile] : []);
+      } else {
+        const [ordersData, ridersData, overview] = await Promise.all([
+          orderService.getOrders({ limit: 100 }),
+          riderService.getRiders({ limit: 100 }),
+          dashboardService.getOverview(),
+        ]);
+        setOrders(ordersData);
+        setRiders(ridersData);
+        setDashboardOverview(overview);
+        if (overview?.notifications) setNotifications(overview.notifications);
+      }
     } catch (err) {
       setError(err?.message || 'Failed to load operational telemetry');
     } finally {
-      setLoading(false);
+      refreshInFlight.current = false;
+      if (!silent) setLoading(false);
     }
   }, [isAuthenticated, user]);
 
@@ -53,34 +79,19 @@ export function OperationsProvider({ children }) {
     fetchInitialData();
   }, [fetchInitialData]);
 
-  // Smooth real-time rider telemetry tick
-  const tickTelemetry = useCallback(() => {
-    setRiders((prev) =>
-      prev.map((rider) => {
-        if (rider.status === RIDER_STATUS.OFFLINE || !rider.routeCoords || rider.routeCoords.length < 2) {
-          return rider;
-        }
-        let nextProgress = rider.routeProgress + 0.014;
-        if (nextProgress >= 1) nextProgress = 0.06;
-        const deltaLat = (Math.random() - 0.5) * 0.0003;
-        const deltaLng = (Math.random() - 0.5) * 0.0003;
-        return {
-          ...rider,
-          routeProgress: nextProgress,
-          lat: Number((rider.lat + deltaLat).toFixed(4)),
-          lng: Number((rider.lng + deltaLng).toFixed(4)),
-          speed: Math.max(18, Math.min(44, rider.speed + Math.round((Math.random() - 0.5) * 4))),
-        };
-      })
-    );
-  }, []);
-
   const acceptOrder = useCallback(async (orderId) => {
     const updated = await orderService.acceptOrder(orderId);
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, ...updated, status: updated.status || ORDER_STATUS.ACCEPTED } : o))
     );
     toast.success(`Order ${orderId} accepted and queued for dispatch.`);
+  }, []);
+
+  const createOrder = useCallback(async (payload) => {
+    const created = await orderService.createOrder(payload);
+    setOrders((prev) => [created, ...prev]);
+    toast.success(`Order ${created.orderCode || created.id} created.`);
+    return created;
   }, []);
 
   const cancelOrder = useCallback(async (orderId) => {
@@ -138,9 +149,11 @@ export function OperationsProvider({ children }) {
         setGlobalSearch,
         loading,
         error,
+        dashboardOverview,
+        riderDashboard,
         refetch: fetchInitialData,
-        tickTelemetry,
         acceptOrder,
+        createOrder,
         cancelOrder,
         assignRider,
         updateOrderStatus,

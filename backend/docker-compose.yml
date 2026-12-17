@@ -27,6 +27,8 @@ services:
         condition: service_healthy
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/fleetflow?schema=public
 
   api:
     build:
@@ -41,6 +43,7 @@ services:
       - .env
     environment:
       NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/fleetflow?schema=public
     ports:
       - '5000:5000'
     restart: unless-stopped

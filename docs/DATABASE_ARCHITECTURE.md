@@ -29,4 +29,4 @@ From `backend/`:
 - `npm run prisma:studio` opens Prisma Studio.
 - `npm run prisma:seed` inserts the local development sample users/rider/stores.
 
-`sql/constraints.sql` contains optional PostgreSQL check constraints and partial indexes corresponding to this schema; it is separate from the Prisma migration history and should only be applied once where required.
+PostgreSQL check constraints and partial indexes are applied by the canonical Prisma migration `20261218000000_production_constraints`. The legacy `backend/prisma/sql/constraints.sql` remains as a reference for the checks, but production deployments should use `prisma migrate deploy` so schema changes are tracked consistently.

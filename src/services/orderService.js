@@ -1,5 +1,5 @@
 import { axiosClient, USE_MOCK_API } from '../api/axiosClient';
-import { INITIAL_ORDERS } from '../data/mockData';
+import { INITIAL_ORDERS, STORES } from '../data/mockData';
 
 const statusToUi = {
   PLACED: 'Placed', ACCEPTED: 'Accepted', RIDER_ASSIGNED: 'Assigned',
@@ -21,10 +21,43 @@ export const mapOrder = (o) => ({
 });
 
 export const orderService = {
+  async createOrder(payload) {
+    if (!USE_MOCK_API) {
+      return mapOrder(await axiosClient.post('/orders', payload, {
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+      }));
+    }
+    const store = STORES.find((item) => item.id === payload.storeId);
+    return {
+      id: `DEMO-${Date.now()}`,
+      store: store?.name || 'Store',
+      storeCategory: store?.category || 'Other',
+      customer: payload.customerName,
+      customerPhone: payload.customerPhone,
+      address: payload.deliveryAddress,
+      deliveryLatitude: payload.deliveryLatitude,
+      deliveryLongitude: payload.deliveryLongitude,
+      amount: payload.amount,
+      items: payload.itemCount,
+      status: 'Placed',
+      riderName: 'Unassigned',
+      eta: '—',
+      placedAt: new Date().toLocaleString(),
+    };
+  },
+
   async getOrders(params = {}) {
     if (!USE_MOCK_API) {
-      const result = await axiosClient.get('/orders', { params });
-      return (Array.isArray(result) ? result : result?.items || []).map(mapOrder);
+      const orders = [];
+      let page = 1;
+      let pageItems;
+      do {
+        const result = await axiosClient.get('/orders', { params: { ...params, page, limit: 100 } });
+        pageItems = Array.isArray(result) ? result : result?.items || [];
+        orders.push(...pageItems.map(mapOrder));
+        page += 1;
+      } while (pageItems.length === 100);
+      return orders;
     }
     return [...INITIAL_ORDERS];
   },
@@ -55,7 +88,7 @@ export const orderService = {
 
   async cancelOrder(id) {
     if (!USE_MOCK_API) {
-      return mapOrder(await axiosClient.post(`/orders/${id}/cancel`, {}));
+      return mapOrder(await axiosClient.patch(`/orders/${id}/cancel`, {}));
     }
     return { id, status: 'Cancelled', eta: 'Cancelled' };
   },

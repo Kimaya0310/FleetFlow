@@ -18,25 +18,32 @@ export default function AnalyticsPage() {
   const { riders } = useRiders();
   const [range, setRange] = useState('7d');
   const [metrics, setMetrics] = useState({
-    hourlyOrders: HOURLY_ORDERS,
-    revenueSeries: REVENUE_SERIES,
-    avgDeliveryTimeMins: 14.2,
-    cancellationRate: 1.8,
-    avgDistanceKm: 2.64,
+    hourlyOrders: USE_MOCK_API ? HOURLY_ORDERS : [],
+    revenueSeries: USE_MOCK_API ? REVENUE_SERIES : [],
+    avgDeliveryTimeMins: USE_MOCK_API ? 14.2 : null,
+    cancellationRate: USE_MOCK_API ? 1.8 : null,
+    avgDistanceKm: USE_MOCK_API ? 2.64 : null,
+    ordersPerRider: [],
+    statusDistribution: {},
   });
 
   useEffect(() => {
     analyticsService.getMetrics(range).then(setMetrics).catch(() => {});
   }, [range]);
 
-  const topRider = useMemo(
+  const calculatedTopRider = useMemo(
     () => [...riders].sort((a, b) => b.deliveriesToday - a.deliveriesToday)[0],
     [riders]
   );
+  const topRider = !USE_MOCK_API && metrics.topRider
+    ? { name: metrics.topRider, deliveriesToday: metrics.topRiderDeliveries }
+    : calculatedTopRider;
 
   const riderBarData = useMemo(
-    () => riders.slice(0, 5).map((r) => ({ label: r.name, value: r.deliveriesToday })),
-    [riders]
+    () => !USE_MOCK_API && metrics.ordersPerRider?.length
+      ? metrics.ordersPerRider.slice(0, 5).map((r) => ({ label: r.name, value: r.deliveries }))
+      : riders.slice(0, 5).map((r) => ({ label: r.name, value: r.deliveriesToday })),
+    [riders, metrics.ordersPerRider]
   );
 
   const statusSegments = useMemo(() => {
@@ -49,9 +56,16 @@ export default function AnalyticsPage() {
       Cancelled: '#EF4444',
     };
     const counts = {};
-    orders.forEach((o) => {
-      counts[o.status] = (counts[o.status] || 0) + 1;
-    });
+    if (!USE_MOCK_API && Object.keys(metrics.statusDistribution || {}).length) {
+      Object.entries(metrics.statusDistribution).forEach(([status, count]) => {
+        const label = { PLACED: 'Placed', ACCEPTED: 'Accepted', RIDER_ASSIGNED: 'Assigned', PICKED_UP: 'Picked Up', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' }[status] || status;
+        counts[label] = count;
+      });
+    } else {
+      orders.forEach((o) => {
+        counts[o.status] = (counts[o.status] || 0) + 1;
+      });
+    }
     return Object.entries(colors).map(([label, color]) => ({
       label,
       color,
@@ -62,29 +76,29 @@ export default function AnalyticsPage() {
   const stats = [
     {
       label: 'Average Delivery Time',
-      value: `${metrics.avgDeliveryTimeMins} mins`,
-      sub: '-1.8 mins vs last week',
+      value: metrics.avgDeliveryTimeMins == null ? '—' : `${metrics.avgDeliveryTimeMins} mins`,
+      sub: USE_MOCK_API ? '-1.8 mins vs last week' : 'Average for completed deliveries',
       icon: Clock,
       accent: 'text-[#2563EB] bg-blue-50 dark:bg-blue-950/50',
     },
     {
       label: 'Cancellation Rate',
-      value: `${metrics.cancellationRate}%`,
-      sub: 'Within 2.5% SLA target',
+      value: metrics.cancellationRate == null ? '—' : `${metrics.cancellationRate}%`,
+      sub: USE_MOCK_API ? 'Within 2.5% SLA target' : 'Of all recorded orders',
       icon: XCircle,
       accent: 'text-[#EF4444] bg-red-50 dark:bg-red-950/50',
     },
     {
       label: 'Top Rider',
       value: topRider?.name || (USE_MOCK_API ? 'Deepak Nair' : '—'),
-      sub: `${topRider?.deliveriesToday || (USE_MOCK_API ? 22 : 0)} deliveries today`,
+      sub: `${topRider?.deliveriesToday || 0} deliveries today`,
       icon: Award,
       accent: 'text-[#22C55E] bg-emerald-50 dark:bg-emerald-950/50',
     },
     {
       label: 'Average Distance',
       value: metrics.avgDistanceKm == null ? '—' : `${metrics.avgDistanceKm} km`,
-      sub: 'Optimized zone routing',
+      sub: USE_MOCK_API ? 'Optimized zone routing' : 'Average for completed deliveries',
       icon: Route,
       accent: 'text-[#7C3AED] bg-violet-50 dark:bg-violet-950/50',
     },
@@ -168,7 +182,7 @@ export default function AnalyticsPage() {
               <p className="text-xs text-[#64748B]">Gross delivery &amp; platform fee revenue</p>
             </div>
             <span className="text-xs font-mono-num font-semibold text-[#7C3AED]">
-              {USE_MOCK_API ? '+$145.8k' : 'Series unavailable'}
+              {USE_MOCK_API ? '+$145.8k' : (metrics.totalRevenue == null ? 'Series unavailable' : `$${Number(metrics.totalRevenue).toLocaleString()}`)}
             </span>
           </div>
           <AreaChart data={metrics.revenueSeries} color="#7C3AED" prefix="$" />

@@ -9,8 +9,13 @@ export const analyticsService = {
         hourlyOrders: [],
         revenueSeries: [],
         avgDeliveryTimeMins: report.summary.averageDeliveryMinutes,
+        topRider: report.summary.topRider,
+        topRiderDeliveries: report.summary.topRiderDeliveries,
+        ordersPerRider: report.ordersPerRider || [],
+        statusDistribution: report.statusDistribution || {},
+        totalRevenue: report.summary.totalRevenue,
         cancellationRate: report.summary.cancellationRatePercent,
-        avgDistanceKm: null,
+        avgDistanceKm: report.summary.averageDistanceKm,
       };
     }
     return {

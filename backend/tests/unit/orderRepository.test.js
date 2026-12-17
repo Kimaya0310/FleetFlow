@@ -21,4 +21,12 @@ describe('Order repository', () => {
     expect(query.take).toBe(10);
     expect(count).toHaveBeenCalledWith({ where: query.where });
   });
+
+  test('aggregates delivery metrics in PostgreSQL instead of loading delivered rows into Node', async () => {
+    const metrics = { averageDeliveryMinutes: 22.25, averageDistanceKm: 4.375 };
+    const query = jest.spyOn(prisma, '$queryRaw').mockResolvedValue([metrics]);
+
+    await expect(orderRepository.getDeliveryMetrics()).resolves.toEqual(metrics);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });

@@ -3,6 +3,8 @@ import { BusinessRuleError, NotFoundError } from '../utils/AppError.js';
 import { orderRepository } from '../repositories/order.repository.js';
 import { logRepository } from '../repositories/log.repository.js';
 import { eventBus, DOMAIN_EVENTS } from '../events/eventBus.js';
+import { riderRepository } from '../repositories/rider.repository.js';
+import { riderAvailabilityService } from './rider-availability.service.js';
 
 export const statusService = {
   validateTransition(fromStatus, toStatus) {
@@ -52,7 +54,10 @@ export const statusService = {
       const updated = await orderRepository.findById(orderId, tx);
 
       if (toStatus === ORDER_STATUS.DELIVERED && order.riderId) {
-        await orderRepository.releaseRiderCapacity(order.riderId, tx);
+        const rider = await orderRepository.releaseRiderCapacity(order.riderId, tx);
+        await riderRepository.updateWorkload(rider.id, {
+          status: riderAvailabilityService.statusForWorkload(rider.activeOrdersCount, rider.maximumActiveOrders),
+        }, tx);
       }
 
       await logRepository.create({

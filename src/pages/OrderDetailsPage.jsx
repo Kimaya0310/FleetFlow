@@ -69,7 +69,7 @@ export default function OrderDetailsPage() {
               Accept Order
             </Button>
           )}
-          {order.status !== ORDER_STATUS.DELIVERED && order.status !== ORDER_STATUS.CANCELLED && (
+          {[ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED].includes(order.status) && (
             <Button variant="danger" size="sm" onClick={() => cancelOrder(order.id)}>
               Cancel Order
             </Button>

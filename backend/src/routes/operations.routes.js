@@ -6,14 +6,12 @@ import { ROLES } from '../constants/index.js';
 
 const router = Router();
 
-router.use(authenticate);
+router.get('/dashboard/overview', authenticate, authorize(ROLES.ADMIN), operationsController.dashboardOverview);
+router.get('/analytics/report', authenticate, authorize(ROLES.ADMIN), operationsController.analyticsReport);
+router.get('/map/live', authenticate, authorize(ROLES.ADMIN), operationsController.liveMap);
+router.get('/logs', authenticate, authorize(ROLES.ADMIN), operationsController.systemLogs);
 
-router.get('/dashboard/overview', authorize(ROLES.ADMIN), operationsController.dashboardOverview);
-router.get('/analytics/report', authorize(ROLES.ADMIN), operationsController.analyticsReport);
-router.get('/map/live', authorize(ROLES.ADMIN), operationsController.liveMap);
-router.get('/logs', authorize(ROLES.ADMIN), operationsController.systemLogs);
-
-router.get('/notifications', operationsController.notifications);
-router.post('/notifications/read-all', operationsController.markNotificationsRead);
+router.get('/notifications', authenticate, operationsController.notifications);
+router.post('/notifications/read-all', authenticate, operationsController.markNotificationsRead);
 
 export default router;
