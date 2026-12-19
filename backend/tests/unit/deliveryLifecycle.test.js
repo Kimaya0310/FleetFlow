@@ -146,7 +146,7 @@ describe('Scheduler overlap protection', () => {
 
     startScheduledJobs();
     startScheduledJobs();
-    expect(cron.schedule).toHaveBeenCalledTimes(2);
+    expect(cron.schedule).toHaveBeenCalledTimes(3);
 
     const firstRun = callbacks[0]();
     await Promise.resolve();
@@ -156,6 +156,6 @@ describe('Scheduler overlap protection', () => {
     expect(handler).toHaveBeenCalledTimes(1);
 
     await stopScheduledJobs();
-    expect(stop).toHaveBeenCalledTimes(2);
+    expect(stop).toHaveBeenCalledTimes(3);
   });
 });

@@ -33,6 +33,26 @@ export const assignmentService = {
     return this.assignOrder(orderId, actorId, true);
   },
 
+  async assignPendingOrders() {
+    const orders = await orderRepository.findPendingAssignments();
+    if (!orders.length) return 0;
+    const candidates = await riderRepository.findAvailableForAssignment();
+    if (!candidates.some((rider) => riderAvailabilityService.isEligible(rider))) return 0;
+
+    let assigned = 0;
+    for (const order of orders) {
+      try {
+        await this.assignNearestRider(order.id);
+        assigned += 1;
+      } catch (error) {
+        if (error.code === 'NO_RIDERS_AVAILABLE') break;
+        if (['ASSIGNMENT_NOT_ALLOWED', 'ASSIGNMENT_CONFLICT', 'NOT_FOUND'].includes(error.code)) continue;
+        throw error;
+      }
+    }
+    return assigned;
+  },
+
   async assignOrder(orderId, actorId, reassign) {
     let assignment;
     try {

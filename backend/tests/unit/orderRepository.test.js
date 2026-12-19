@@ -5,6 +5,18 @@ import { orderRepository } from '../../src/repositories/order.repository.js';
 describe('Order repository', () => {
   afterEach(() => jest.restoreAllMocks());
 
+  test('selects unassigned accepted orders oldest first for dispatch retry', async () => {
+    const findMany = jest.spyOn(prisma.order, 'findMany').mockResolvedValue([{ id: 'order-1' }]);
+
+    await expect(orderRepository.findPendingAssignments()).resolves.toEqual([{ id: 'order-1' }]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { deletedAt: null, status: 'ACCEPTED', riderId: null },
+      orderBy: [{ acceptedAt: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true },
+      take: 100,
+    });
+  });
+
   test('builds filter, search, ordering, and pagination query', async () => {
     const findMany = jest.spyOn(prisma.order, 'findMany').mockResolvedValue([]);
     const count = jest.spyOn(prisma.order, 'count').mockResolvedValue(0);

@@ -151,6 +151,15 @@ export const orderRepository = {
     });
   },
 
+  findPendingAssignments() {
+    return prisma.order.findMany({
+      where: { deletedAt: null, status: ORDER_STATUS.ACCEPTED, riderId: null },
+      orderBy: [{ acceptedAt: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true },
+      take: 100,
+    });
+  },
+
   async countByStatus() {
     const grouped = await prisma.order.groupBy({
       by: ['status'],

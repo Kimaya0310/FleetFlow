@@ -18,7 +18,7 @@ flowchart TD
     Jobs[node-cron registration foundation] --> Services
 ```
 
-`backend/src/server.js` connects PostgreSQL, creates the HTTP server, initializes Socket.IO, starts the scheduler, and performs graceful shutdown. The scheduler registers movement and stale-order cancellation tasks.
+`backend/src/server.js` connects PostgreSQL, creates the HTTP server, initializes Socket.IO, starts the scheduler, and performs graceful shutdown. The scheduler registers movement, stale-order cancellation, and pending-assignment retry tasks.
 
 ## Source of truth
 
@@ -39,7 +39,7 @@ Login verifies bcryptjs password hashes and returns an access JWT plus a refresh
 
 ## Order lifecycle
 
-`statusService` enforces the shared transition map and writes order history in a transaction. Assignment chooses the nearest eligible rider and updates rider/order data in a transaction. Scheduled movement advances active deliveries, and auto-cancel checks stale PLACED orders.
+`statusService` enforces the shared transition map and writes order history in a transaction. Assignment chooses the nearest eligible rider and updates rider/order data in a transaction. The scheduler retries unassigned ACCEPTED orders at the cancellation-check interval when riders become available. Scheduled movement advances active deliveries, and auto-cancel checks stale PLACED orders.
 
 ## Logging and events
 

@@ -65,7 +65,7 @@ These values are taken from the existing example files and runtime defaults. Pro
 
 Backend settings belong in `backend/.env` locally and the backend host's environment settings in production. Frontend settings belong in root `.env.local` or the frontend host's build environment. Existing authentication settings are documented in the [README](../README.md); their security has not been audited here.
 
-The map uses CARTO-hosted tiles with Leaflet. No map API key is configured in this implementation.
+The map uses OpenStreetMap tiles with Leaflet. No map API key is configured in this implementation.
 
 ## Deployment handoff
 

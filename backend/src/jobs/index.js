@@ -3,6 +3,7 @@ import { logger } from '../config/logger.js';
 import { env } from '../config/env.js';
 import { movementService } from '../services/movement.service.js';
 import { autoCancelService } from '../services/autoCancel.service.js';
+import { assignmentService } from '../services/assignment.service.js';
 
 const scheduledTasks = new Map();
 const activeJobs = new Map();
@@ -21,6 +22,11 @@ export const startScheduledJobs = () => {
       name: 'order-auto-cancel',
       expression: `*/${env.autoCancelCheckIntervalSeconds} * * * * *`,
       handler: () => autoCancelService.cancelExpiredPlacedOrders(),
+    },
+    {
+      name: 'pending-order-assignment',
+      expression: `*/${env.autoCancelCheckIntervalSeconds} * * * * *`,
+      handler: () => assignmentService.assignPendingOrders(),
     },
   ];
 
