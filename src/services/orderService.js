@@ -8,6 +8,10 @@ const statusToUi = {
 const statusToApi = Object.fromEntries(Object.entries(statusToUi).map(([api, ui]) => [ui, api]));
 export const mapOrder = (o) => ({
   ...o,
+  storeCoordinates: o.store && Number.isFinite(o.store.latitude) && Number.isFinite(o.store.longitude)
+    ? [o.store.latitude, o.store.longitude] : o.storeCoordinates,
+  customerCoordinates: Number.isFinite(o.deliveryLatitude) && Number.isFinite(o.deliveryLongitude)
+    ? [o.deliveryLatitude, o.deliveryLongitude] : o.customerCoordinates,
   store: o.store?.name || o.store,
   storeCategory: o.store?.category || o.storeCategory,
   customer: o.customerName || o.customer,

@@ -16,6 +16,7 @@ export const autoCancelService = {
         await statusService.transitionOrderStatus({
           orderId: order.id,
           toStatus: ORDER_STATUS.CANCELLED,
+          expectedStatus: ORDER_STATUS.PLACED,
           note: `Auto-cancelled: unaccepted after ${Math.round(env.autoCancelTimeout / 60000)} minutes`,
         });
         cancelledCount += 1;

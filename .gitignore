@@ -53,6 +53,8 @@ ENV/
 datasets/
 dataset/
 data/
+!src/data/
+!src/data/mockData.js
 *.zip
 *.tar
 *.gz

@@ -2,7 +2,7 @@ import { axiosClient, USE_MOCK_API } from '../api/axiosClient';
 import { INITIAL_RIDERS } from '../data/mockData';
 import { mapOrder } from './orderService';
 
-const statusToUi = { ONLINE: 'Online', AVAILABLE: 'Available', BUSY: 'Busy', OFFLINE: 'Offline', INACTIVE: 'Inactive' };
+const statusToUi = { ONLINE: 'Online', AVAILABLE: 'Available', BUSY: 'Busy', ON_DELIVERY: 'On Delivery', OFFLINE: 'Offline', INACTIVE: 'Inactive' };
 const mapRider = (r) => ({
   ...r,
   name: r.user?.fullName || r.name,
@@ -18,7 +18,9 @@ const mapRider = (r) => ({
   assignedOrders: (r.orders || []).map(mapOrder),
   assignedOrderIds: r.orders?.map((o) => o.orderCode || o.id) || r.assignedOrderIds || [],
   routeCoords: r.orders?.[0]
-    ? [[r.latitude ?? r.lat, r.longitude ?? r.lng], [r.orders[0].store?.latitude, r.orders[0].store?.longitude], [r.orders[0].deliveryLatitude, r.orders[0].deliveryLongitude]]
+    ? [[r.latitude ?? r.lat, r.longitude ?? r.lng],
+      ...(r.orders[0].status === 'PICKED_UP' ? [] : [[r.orders[0].store?.latitude, r.orders[0].store?.longitude]]),
+      [r.orders[0].deliveryLatitude, r.orders[0].deliveryLongitude]]
         .filter(([latitude, longitude]) => Number.isFinite(latitude) && Number.isFinite(longitude))
     : r.routeCoords,
 });

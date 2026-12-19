@@ -20,10 +20,13 @@ export const statusService = {
     }
   },
 
-  async transitionOrderStatus({ orderId, toStatus, actorId = null, note = null }) {
+  async transitionOrderStatus({ orderId, toStatus, actorId = null, note = null, expectedStatus = null }) {
     const updatedOrder = await orderRepository.transaction(async (tx) => {
       const order = await orderRepository.findById(orderId, tx);
       if (!order) throw new NotFoundError('Order');
+      if (expectedStatus && order.status !== expectedStatus) {
+        throw new BusinessRuleError('Order status changed concurrently; reload and retry', 'ORDER_STATE_CHANGED');
+      }
 
       this.validateTransition(order.status, toStatus);
       if (toStatus === ORDER_STATUS.RIDER_ASSIGNED && !order.riderId) {

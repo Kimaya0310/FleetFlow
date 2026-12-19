@@ -57,6 +57,18 @@ describe('Delivery lifecycle services', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  test('auto-cancel does not cancel an order accepted before the transition re-read', async () => {
+    jest.spyOn(orderRepository, 'findStalePlacedOrders').mockResolvedValue([{ id: 'stale-order', orderCode: 'ORD-1' }]);
+    jest.spyOn(orderRepository, 'transaction').mockImplementation((callback) => callback({}));
+    jest.spyOn(orderRepository, 'findById').mockResolvedValue({ id: 'stale-order', status: 'ACCEPTED' });
+    const update = jest.spyOn(orderRepository, 'updateStatus');
+    const notify = jest.spyOn(notificationService, 'notify');
+
+    await expect(autoCancelService.cancelExpiredPlacedOrders()).resolves.toBe(0);
+    expect(update).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   test('delivery releases capacity and keeps a rider with remaining work available', async () => {
     const tx = {};
     const order = { id: 'order-1', orderCode: 'ORD-1', status: 'PICKED_UP', riderId: 'rider-1' };

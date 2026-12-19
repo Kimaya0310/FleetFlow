@@ -147,6 +147,8 @@ The root [`vercel.json`](vercel.json) rewrites client-side routes to `index.html
 
 ## Production checklist
 
+See the [release review](docs/RELEASE_REVIEW.md) for verification results and outstanding checks.
+
 - Confirm `/ready` succeeds after deployment and `/live` returns an alive response.
 - Confirm the frontend was built with mock mode disabled and the correct HTTPS API base URL.
 - Confirm backend CORS allows only the intended frontend origins and production JWT secrets are unique.

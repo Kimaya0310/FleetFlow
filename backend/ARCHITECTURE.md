@@ -18,7 +18,7 @@ flowchart TD
     Jobs[node-cron registration foundation] --> Services
 ```
 
-`backend/src/server.js` connects PostgreSQL, creates the HTTP server, initializes Socket.IO, starts the scheduler, and performs graceful shutdown. The scheduler currently has no registered tasks.
+`backend/src/server.js` connects PostgreSQL, creates the HTTP server, initializes Socket.IO, starts the scheduler, and performs graceful shutdown. The scheduler registers movement and stale-order cancellation tasks.
 
 ## Source of truth
 
@@ -31,7 +31,7 @@ flowchart TD
 
 ## Domain data
 
-The canonical schema contains User, Rider, Store, Order, OrderHistory, RefreshToken, Notification, and SystemLog models. Enums are RoleType, RiderStatus, OrderStatus, and NotificationType. Repositories query those models using matching camelCase fields, and model names map to the existing plural snake_case table names.
+The canonical schema contains User, Rider, Store, Order, OrderHistory, OrderAssignmentHistory, RefreshToken, Notification, and SystemLog models. Repositories query those models using matching camelCase fields, and model names map to the existing plural snake_case table names.
 
 ## Authentication and authorization
 
@@ -39,7 +39,7 @@ Login verifies bcryptjs password hashes and returns an access JWT plus a refresh
 
 ## Order lifecycle
 
-`statusService` enforces the shared transition map and writes order history in a transaction. Assignment chooses the nearest eligible rider and updates rider/order data in a transaction. Movement and auto-cancel services exist, while scheduled execution remains unconfigured.
+`statusService` enforces the shared transition map and writes order history in a transaction. Assignment chooses the nearest eligible rider and updates rider/order data in a transaction. Scheduled movement advances active deliveries, and auto-cancel checks stale PLACED orders.
 
 ## Logging and events
 
@@ -47,4 +47,4 @@ One Pino logger writes structured JSON to stdout. HTTP request, error, audit, an
 
 ## Known scope boundaries
 
-The current API does not expose manual rider assignment or rider status management. The frontend keeps those controls in mock mode; in real API mode the service reports the missing operation instead of issuing a nonexistent URL. Analytics currently returns the fields implemented by its service; the UI's hourly/revenue chart series are mock-only. No cron task is registered yet.
+The API exposes automatic assignment and reassignment through order routes, and rider status changes through rider routes. The frontend does not expose every management operation in real mode. Analytics currently returns the fields implemented by its service; the UI's hourly and revenue chart series are mock-only.

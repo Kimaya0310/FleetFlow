@@ -71,7 +71,7 @@ export default function AnalyticsPage() {
       color,
       value: counts[label] || 0,
     }));
-  }, [orders]);
+  }, [orders, metrics.statusDistribution]);
 
   const stats = [
     {

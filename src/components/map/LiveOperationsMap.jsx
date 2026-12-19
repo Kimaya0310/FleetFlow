@@ -14,6 +14,9 @@ import {
 import { WAREHOUSES, STORES, CUSTOMERS } from '../../data/mockData';
 import { interpolateLatLng, formatCoords } from '../../utils/formatters';
 import { StatusBadge } from '../ui/StatusBadge';
+import { USE_MOCK_API } from '../../api/axiosClient';
+import { dashboardService } from '../../services/dashboardService';
+import { usePolling } from '../../hooks/usePolling';
 
 function createDivIcon(html, size = [28, 28]) {
   return L.divIcon({
@@ -43,6 +46,36 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
   heightClass = 'h-[460px]',
   compact = false,
 }) {
+  const [snapshot, setSnapshot] = useState(null);
+  useEffect(() => {
+    let mounted = true;
+    if (USE_MOCK_API || !showSidebar) return undefined;
+    dashboardService.getLiveMap().then((data) => {
+      if (mounted) setSnapshot(data);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, [showSidebar]);
+  usePolling(async () => {
+    try {
+      setSnapshot(await dashboardService.getLiveMap());
+    } catch {
+      // Keep the last successful map snapshot during a temporary API failure.
+    }
+  }, 5000, !USE_MOCK_API && showSidebar);
+
+  const liveOrders = useMemo(() => riders.flatMap((rider) => rider.assignedOrders || []), [riders]);
+  const mapStores = USE_MOCK_API ? STORES : snapshot
+    ? snapshot.stores.map((store) => ({ ...store, lat: store.latitude, lng: store.longitude }))
+    : [...new Map(liveOrders.filter((order) => order.storeCoordinates).map((order) => [
+      order.storeId, {
+        id: order.storeId, name: order.store,
+        lat: order.storeCoordinates[0], lng: order.storeCoordinates[1],
+      },
+    ])).values()];
+  const mapCustomers = USE_MOCK_API ? CUSTOMERS : liveOrders.filter((order) => order.customerCoordinates).map((order) => ({
+    id: order.id, name: order.customer, address: order.address,
+    lat: order.customerCoordinates[0], lng: order.customerCoordinates[1],
+  }));
   const [layers, setLayers] = useState({
     stores: true,
     customers: true,
@@ -165,7 +198,7 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
             })}
 
           {/* Warehouses */}
-          {layers.warehouses &&
+          {USE_MOCK_API && layers.warehouses &&
             WAREHOUSES.map((wh) => (
               <Marker
                 key={wh.id}
@@ -186,7 +219,7 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
 
           {/* Stores */}
           {layers.stores &&
-            STORES.map((store) => (
+            mapStores.map((store) => (
               <Marker
                 key={store.id}
                 position={[store.lat, store.lng]}
@@ -206,7 +239,7 @@ export const LiveOperationsMap = React.memo(function LiveOperationsMap({
 
           {/* Customers */}
           {layers.customers &&
-            CUSTOMERS.map((cust) => (
+            mapCustomers.map((cust) => (
               <Marker
                 key={cust.id}
                 position={[cust.lat, cust.lng]}
