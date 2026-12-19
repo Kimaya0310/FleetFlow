@@ -24,4 +24,15 @@ describe('Rider and assignment repositories', () => {
     await assignmentRepository.updateOrderAssignment('order', 'ACCEPTED', null, 'rider', new Date(), client);
     expect(updateMany.mock.calls[0][0].where).toMatchObject({ id: 'order', status: 'ACCEPTED', riderId: null, deletedAt: null });
   });
+
+  test('retries assignment transactions after a PostgreSQL serialization conflict', async () => {
+    const transaction = jest.spyOn(prisma, '$transaction')
+      .mockRejectedValueOnce(Object.assign(new Error('serialization failure'), { code: 'P2034' }))
+      .mockRejectedValueOnce(Object.assign(new Error('serialization failure'), { code: 'P2034' }))
+      .mockResolvedValueOnce({ assigned: true });
+
+    await expect(assignmentRepository.transaction(async () => ({ assigned: true })))
+      .resolves.toEqual({ assigned: true });
+    expect(transaction).toHaveBeenCalledTimes(3);
+  });
 });

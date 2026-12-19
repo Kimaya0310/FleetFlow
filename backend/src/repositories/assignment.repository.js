@@ -2,8 +2,23 @@ import { prisma } from '../config/database.js';
 import { ORDER_STATUS } from '../constants/index.js';
 
 export const assignmentRepository = {
-  transaction(callback) {
-    return prisma.$transaction(callback, { isolationLevel: 'Serializable' });
+  async transaction(callback) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await prisma.$transaction(callback, {
+          isolationLevel: 'Serializable',
+          maxWait: 5000,
+          timeout: 10000,
+        });
+      } catch (error) {
+        const isConflict = error.code === 'P2034'
+          || error.meta?.code === '40001'
+          || error.message?.includes('could not serialize access');
+        if (!isConflict || attempt === 2) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+      }
+    }
+    throw new Error('Assignment transaction retry exhausted');
   },
 
   lockOrder(orderId, client = prisma) {
